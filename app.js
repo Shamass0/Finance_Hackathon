@@ -164,6 +164,13 @@
     return '<span class="arch v' + h + '"></span>';
   }
 
+  // outside link only: no crime data is fetched, scored or shown
+  function safetyLink() {
+    return '<a class="safety-link" href="https://maps.ird.lt/" target="_blank" rel="noopener">' +
+      '<span aria-hidden="true">🛡️</span> Check district safety <span aria-hidden="true">↗</span>' +
+      '<span class="sr-only"> (opens in a new tab)</span></a>';
+  }
+
   function flatTitle(flat) { return flat.street || R.districtName(flat.district) || 'Flat'; }
 
   function cityOptions(selected, placeholder) {
@@ -608,6 +615,7 @@
       '<div class="ph-media img-reveal" aria-hidden="true">' + mediaHtml(flat) + '</div>' +
       '<div class="wrap ph-inner">' + topbar({ back: '#home' }) +
       '<div class="ph-title"><p class="eyebrow">' + esc(placeLine(flat)) + (flat.isExample ? ' · example flat' : '') + '</p>' +
+      safetyLink() + '<p class="safety-help">Official police crime map (IRD). Look up the district (seniūnija) yourself.</p>' +
       '<h1 class="display reveal">' + esc(flatTitle(flat)) + '</h1>' +
       '<p class="ph-price reveal" style="--d:120ms">' + euro(flat.price) + ' <small>/ month</small></p></div></div></header>' +
 
@@ -821,6 +829,7 @@
     var rows =
       '<tr><th scope="row"><span class="sr-only">Photo</span></th>' + cols(function (d) { return '<td><span class="cmp-thumb" aria-hidden="true">' + mediaHtml(d.f) + '</span></td>'; }).join('') + '</tr>' +
       row('Address', cols(function (d) { return '<a href="#flat/' + encodeURIComponent(d.f.id) + '">' + esc(flatTitle(d.f)) + '</a><br><span class="small muted">' + esc(placeLine(d.f)) + '</span>'; })) +
+      row('District safety', cols(function () { return safetyLink(); })) +
       row('Price', cols(function (d) { return euro(d.f.price); }), function (d) { return Number(d.f.price); }, 'min') +
       row('€/m²', cols(function (d) { return esc(d.pi.eurM2) || '—'; }), function (d) { return d.pv.eurM2 == null ? null : Math.round(d.pv.eurM2 * 10) / 10; }, 'min') +
       row('Price check', cols(function (d) { return d.pi.pill; })) +
@@ -837,6 +846,7 @@
     app.innerHTML = head + '<section class="band band-paper"><div class="wrap"><div class="cmp-wrap reveal" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">' +
       '<table class="cmp-table"><caption class="sr-only">Comparison of ' + flats.length + ' flats</caption><tbody>' + rows + '</tbody></table></div>' +
       '<p class="small muted" style="margin-top:12px">The Contract row only compares flats whose contract was checked (fewest red wins).</p>' +
+      '<p class="small muted" style="margin-top:6px">District safety opens the official police crime map (IRD). Look up each district (seniūnija) yourself.</p>' +
       '<div style="margin-top:20px"><a class="btn btn-outline btn-block" href="#home">Back to my flats <span class="arr" aria-hidden="true">→</span></a></div></div></section>';
   }
 
