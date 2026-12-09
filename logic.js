@@ -1,4 +1,4 @@
-// Rent Red Flags v2: data + logic layer. Load after data.js. Defines window.RRF.
+// Rent Red Flags v3: data + logic layer. Load after data.js. Defines window.RRF.
 (function () {
   'use strict';
 
@@ -24,6 +24,21 @@
     for (var i = 0; i < DATA.districts.length; i++) if (DATA.districts[i].id === id) return DATA.districts[i];
     return null;
   }
+  function city(id) {
+    for (var i = 0; i < DATA.cities.length; i++) if (DATA.cities[i].id === id) return DATA.cities[i];
+    return null;
+  }
+  function cityName(id) {
+    var c = city(id);
+    return c ? c.name : (id || 'Unknown city');
+  }
+  function districtsOf(cityId) {
+    return DATA.districts.filter(function (d) { return d.city === cityId; });
+  }
+  function cityOfDistrict(id) {
+    var d = district(id);
+    return d ? d.city : null;
+  }
 
   function cleanAnswers(a) {
     var out = {};
@@ -38,6 +53,7 @@
       id: str(f.id) || newId(),
       createdAt: str(f.createdAt) || new Date().toISOString(),
       photos: strList(f.photos).filter(function (p) { return p.indexOf('data:image') === 0; }).slice(0, 3),
+      city: city(f.city) ? f.city : (cityOfDistrict(str(f.district)) || 'vilnius'),
       district: str(f.district),
       street: str(f.street),
       price: num(f.price),
@@ -64,9 +80,13 @@
 
   function cleanPrefs(p) {
     if (!p || typeof p !== 'object') return null;
+    var ds = strList(p.districts);
+    var c = city(p.city) ? p.city
+      : (p.city === undefined && ds.some(function (id) { return cityOfDistrict(id) === 'vilnius'; }) ? 'vilnius' : null);
     return {
       worries: strList(p.worries),
-      districts: strList(p.districts),
+      city: c,
+      districts: ds.filter(function (id) { return c !== null && cityOfDistrict(id) === c; }),
       maxRent: num(p.maxRent),
       m2Min: num(p.m2Min),
       m2Max: num(p.m2Max),
@@ -162,39 +182,39 @@
     if (price > 0 && dep !== null) {
       if (dep > price * 2) {
         out.push({ id: 'deposit', worry: 'deposit', level: 'red',
-          text: 'Deposit is more than two months of rent',
-          why: 'A very high deposit is a lot of money at risk if there is a dispute when you leave.',
-          ask: 'Could the deposit be lowered to about one month of rent?' });
+          text: 'Deposit is over two months of rent',
+          why: 'That is a lot of money to lose in a dispute.',
+          ask: 'Could the deposit be about one month of rent?' });
       } else if (dep > price) {
         out.push({ id: 'deposit', worry: 'deposit', level: 'yellow',
-          text: 'Deposit is more than one month of rent',
-          why: 'More money is held by the landlord, so clear return rules matter even more.',
-          ask: 'Could the deposit be one month of rent, or can you explain why it is higher?' });
+          text: 'Deposit is over one month of rent',
+          why: 'More of your money is held, so clear return rules matter.',
+          ask: 'Could the deposit be one month, or why is it higher?' });
       }
     }
     if (flat.declaration === 'no') {
       out.push({ id: 'declaration', worry: 'eviction', level: 'red',
-        text: 'Address registration (deklaracija) is not allowed',
-        why: 'You may not be able to register your address, which can matter for residence permits, banks and official letters.',
-        ask: 'Can I declare my place of residence at this address, and if not, why not?' });
+        text: 'You can\'t register your address here',
+        why: 'You may need it for permits, banks and official letters.',
+        ask: 'Can I declare my address here (deklaracija)?' });
     }
     if (flat.heating === 'Electric') {
       out.push({ id: 'heating', worry: 'utilities', level: 'yellow',
-        text: 'Electric heating: winter bills can be high',
-        why: 'Electric heating often makes January and February the most expensive months.',
-        ask: 'Could you show me the utility bills from last January?' });
+        text: 'Electric heating: big winter bills',
+        why: 'January and February can cost a lot more.',
+        ask: 'Could you show me last January\'s bills?' });
     }
     if (flat.utilitiesEst === null || flat.utilitiesEst === undefined) {
       out.push({ id: 'utilities', worry: 'utilities', level: 'yellow',
-        text: 'No estimate of monthly utility costs',
-        why: 'Without a number you cannot tell what the flat really costs each month.',
-        ask: 'Roughly how much are utilities per month in winter and in summer?' });
+        text: 'No idea what bills cost',
+        why: 'You can\'t tell the real monthly cost.',
+        ask: 'About how much are bills in winter and summer?' });
     }
     if (flat.minLeaseMonths !== null && flat.minLeaseMonths >= 12) {
       out.push({ id: 'lease', worry: 'eviction', level: 'yellow',
-        text: 'Minimum lease of ' + flat.minLeaseMonths + ' months',
-        why: 'If your plans change, leaving early may cost you the deposit or extra rent.',
-        ask: 'What happens if I need to leave before the end of the lease, and how much notice do I give?' });
+        text: 'You must stay at least ' + flat.minLeaseMonths + ' months',
+        why: 'Leaving early could cost your deposit or extra rent.',
+        ask: 'What happens if I need to leave early?' });
     }
     return out;
   }
@@ -271,8 +291,16 @@
       reasons.push({ ok: ok, text: text });
     }
 
-    if (prefs.districts && prefs.districts.length) {
-      var inD = prefs.districts.indexOf(flat.district) >= 0;
+    var flatCity = flat.city || cityOfDistrict(flat.district) || 'vilnius';
+    if (prefs.city) {
+      var inC = flatCity === prefs.city;
+      add(40, inC ? 1 : 0, inC, inC ? 'In ' + cityName(flatCity) + ', your city'
+        : 'In ' + cityName(flatCity) + ', you want ' + cityName(prefs.city));
+    }
+
+    var myDs = (prefs.districts || []).filter(function (id) { return prefs.city && cityOfDistrict(id) === prefs.city; });
+    if (myDs.length) {
+      var inD = myDs.indexOf(flat.district) >= 0;
       add(25, inD ? 1 : 0, inD, inD ? districtName(flat.district) + ' is one of your districts'
         : districtName(flat.district) + ' is not one of your districts');
     }
@@ -321,7 +349,8 @@
   function summaryText(flat, prefs) {
     var worries = prefs ? prefs.worries : [];
     var lines = [];
-    lines.push((flat.street || 'Flat') + ', ' + districtName(flat.district) + ', Vilnius');
+    lines.push((flat.street || 'Flat') + ', ' + districtName(flat.district) + ', ' +
+      cityName(flat.city || cityOfDistrict(flat.district) || 'vilnius'));
     var facts = [];
     if (flat.price !== null) facts.push(eur(flat.price) + '/month');
     if (flat.m2 !== null) facts.push(flat.m2 + ' m²');
@@ -353,6 +382,8 @@
     newId: newId,
     resizePhoto: resizePhoto,
     districtName: districtName,
+    cityName: cityName,
+    districtsOf: districtsOf,
     counts: counts,
     overall: overall,
     listingFlags: listingFlags,
