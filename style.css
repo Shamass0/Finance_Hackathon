@@ -509,3 +509,20 @@ html.motion .lit.on .w { color: var(--fg); }
 .fact a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
 .sort-note { margin: -6px 0 14px; }
 .example-row { margin-top: 18px; }
+
+/* ---------- paste the listing (auto-fill) ---------- */
+.paste-wrap { margin-bottom: 12px; }
+.paste-help { margin: 6px 0 14px; }
+.field textarea {
+  width: 100%; min-height: 9.5em; padding: 12px 14px; font: inherit; font-size: 1rem; line-height: 1.4; color: var(--fg);
+  background: var(--field); border: 1px solid var(--line-strong); border-radius: 14px; resize: vertical; display: block;
+}
+.field textarea::placeholder { color: var(--muted); opacity: 1; }
+.field textarea:focus-visible { border-color: var(--fg); outline: 3px solid var(--fg); outline-offset: 1px; }
+.paste-status { margin-top: 12px; font-weight: 600; font-size: .95rem; }
+.paste-status:empty { display: none; }
+.field .is-auto { border-color: var(--a); background: color-mix(in srgb, var(--abg) 60%, var(--field)); }
+.auto-tag {
+  display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 10px; line-height: 1.35;
+  font-size: .76rem; font-weight: 600; color: var(--a); background: var(--abg); border: 1px solid var(--a);
+}

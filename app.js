@@ -467,7 +467,15 @@
     var city = (state.prefs && state.prefs.city) || 'vilnius';
     app.innerHTML =
       nightHero('#home', 'New flat', 'Add a <span class="grad">flat</span>', 'Copy the details from the listing. Fields with * are required.') +
-      '<section class="band band-paper"><form class="wrap" id="addForm" novalidate>' +
+      '<section class="band band-paper">' +
+      // the pasted text only fills the form below: it is never saved
+      '<div class="wrap paste-wrap"><div class="card paste-card"><h2 class="h3">Paste the listing</h2>' +
+      '<p class="small muted paste-help">Open the listing on aruodas.lt or skelbiu.lt, select all, copy, and paste here.</p>' +
+      '<label class="field" for="pasteText"><span class="label">Listing text</span>' +
+      '<textarea id="pasteText" rows="6" autocomplete="off" spellcheck="false" placeholder="e.g. Vilnius, Jeruzalė, Maumedžių g.&#10;3 kambariai · 73 m²&#10;890 € / mėn."></textarea></label>' +
+      '<button type="button" class="btn-solid btn-block" id="autoFillBtn">Auto-fill <span aria-hidden="true">→</span></button>' +
+      '<p class="paste-status" id="pasteStatus" role="status" aria-live="polite"></p></div></div>' +
+      '<form class="wrap" id="addForm" novalidate>' +
       '<div class="card"><p class="label" id="photosLbl">Photos (optional, up to 3)</p>' +
       '<div class="photo-picker" id="photoPicker"></div>' +
       '<p class="err" id="photoErr" role="alert"></p></div>' +
@@ -500,9 +508,106 @@
     renderPhotoPicker();
     var cityEl = document.getElementById('f-city');
     cityEl.addEventListener('change', function () {
-      document.getElementById('f-district').innerHTML = districtOptions(cityEl.value);
+      var distEl = document.getElementById('f-district');
+      distEl.innerHTML = districtOptions(cityEl.value);
+      clearAuto(distEl); // the district list was rebuilt, so its auto value is gone
     });
-    document.getElementById('addForm').addEventListener('submit', onAddSubmit);
+    var form = document.getElementById('addForm');
+    form.addEventListener('submit', onAddSubmit);
+    // a field the user edits is no longer "auto-filled"
+    var onEdit = function (e) { if (e.target.classList && e.target.classList.contains('is-auto')) clearAuto(e.target); };
+    form.addEventListener('input', onEdit);
+    form.addEventListener('change', onEdit);
+    document.getElementById('autoFillBtn').addEventListener('click', onAutoFill);
+  }
+
+  /* ---------- auto-fill from pasted listing text ---------- */
+
+  var OPTIONAL_FIELDS = ['availableFrom', 'minLeaseMonths', 'maxPeople', 'pets', 'declaration', 'buildYear',
+    'buildingType', 'heating', 'utilitiesEst', 'agencyFee', 'type'];
+  var FILL_ORDER = ['street', 'price', 'deposit', 'm2', 'rooms', 'floor', 'floorsTotal'].concat(OPTIONAL_FIELDS);
+
+  function clearAuto(el) {
+    if (!el) return;
+    el.classList.remove('is-auto');
+    var lbl = el.closest('.field');
+    var tag = lbl && lbl.querySelector('.auto-tag');
+    if (tag) tag.parentNode.removeChild(tag);
+  }
+
+  function markAuto(el) {
+    el.classList.add('is-auto');
+    var lbl = el.closest('.field');
+    if (lbl && !lbl.querySelector('.auto-tag')) {
+      var tag = document.createElement('span');
+      tag.className = 'auto-tag';
+      tag.textContent = 'auto-filled, please check';
+      el.insertAdjacentElement('afterend', tag);
+    }
+  }
+
+  // set a select by option value, or by its visible text as a fallback
+  function setSelect(el, v) {
+    var s = String(v).trim().toLowerCase();
+    var opts = Array.prototype.slice.call(el.options);
+    var hit = opts.filter(function (o) { return o.value !== '' && o.value.toLowerCase() === s; })[0] ||
+      opts.filter(function (o) { return o.value !== '' && o.textContent.trim().toLowerCase() === s; })[0];
+    if (!hit) return false;
+    el.value = hit.value;
+    return true;
+  }
+
+  function setField(el, v) {
+    if (!el || !has(v)) return false;
+    if (el.tagName === 'SELECT') return setSelect(el, v);
+    el.value = String(v);
+    if (el.value === '') return false; // e.g. a date the input did not accept
+    el.removeAttribute('aria-invalid');
+    var msg = document.getElementById('e-' + el.name);
+    if (msg) msg.textContent = '';
+    return true;
+  }
+
+  function onAutoFill() {
+    var ta = document.getElementById('pasteText');
+    var status = document.getElementById('pasteStatus');
+    var text = ta.value.trim();
+    if (!text) { status.textContent = 'Paste the listing text first.'; ta.focus(); return; }
+    if (/^(https?:\/\/|www\.)\S*$/i.test(text) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(text)) {
+      status.textContent = 'Paste the listing text, not the link.';
+      return;
+    }
+    var res = null;
+    try { res = typeof R.parseListing === 'function' ? R.parseListing(text) : null; } catch (e) { res = null; }
+    var f = document.getElementById('addForm');
+    var fields = (res && res.fields) || {};
+    Array.prototype.forEach.call(f.querySelectorAll('.is-auto'), clearAuto);
+
+    var filled = [];
+    var cityEl = f.city, distEl = f.district;
+    if (has(fields.city) && setSelect(cityEl, fields.city)) {
+      distEl.innerHTML = districtOptions(cityEl.value);
+      filled.push(cityEl);
+    }
+    if (has(fields.district) && setSelect(distEl, fields.district)) filled.push(distEl);
+    FILL_ORDER.forEach(function (n) { if (has(fields[n]) && setField(f[n], fields[n])) filled.push(f[n]); });
+    filled.forEach(markAuto);
+    if (filled.some(function (el) { return el.name === 'city' || el.name === 'district'; })) {
+      ['city', 'district'].forEach(function (n) {
+        f[n].removeAttribute('aria-invalid');
+        document.getElementById('e-' + n).textContent = '';
+      });
+    }
+
+    if (!filled.length) {
+      status.textContent = 'Couldn\'t read this text. Fill in the form below by hand.';
+    } else {
+      if (filled.some(function (el) { return OPTIONAL_FIELDS.indexOf(el.name) > -1; })) f.querySelector('details.more').open = true;
+      var total = FILL_ORDER.length + 2; // + city and district: every field the form has
+      status.textContent = 'Filled ' + filled.length + ' of ' + total + ' fields. Check them and fill in the rest.';
+    }
+    cityEl.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    cityEl.focus({ preventScroll: true });
   }
 
   function renderPhotoPicker() {
