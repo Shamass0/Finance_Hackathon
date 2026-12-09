@@ -264,6 +264,7 @@
       '<fieldset><legend class="label">Type</legend><div class="seg">' + typeHtml + '</div></fieldset>' +
       '<p class="err" id="prefsErr" role="alert"></p></div>' +
       '<div style="margin-top:20px"><button type="submit" class="btn-solid btn-block">Save and start</button></div>' +
+      '<div style="margin-top:10px"><button type="button" class="btn-outline btn-block" id="skipExample">Skip and try the example flat</button></div>' +
       '</form></section>';
 
     var citySel = document.getElementById('p-city');
@@ -300,6 +301,25 @@
       save();
       go('#home');
     });
+
+    document.getElementById('skipExample').addEventListener('click', function () {
+      var f = document.getElementById('prefsForm');
+      var num = function (n) { var v = f[n].value; return v === '' || !isFinite(Number(v)) ? null : Number(v); };
+      var city = f.city.value || 'vilnius';
+      var prefs = {
+        city: city,
+        worries: checkedValues(f, 'worries'),
+        districts: f.city.value ? checkedValues(f, 'districts') : [],
+        maxRent: num('maxRent'), m2Min: num('m2Min'), m2Max: num('m2Max'),
+        rooms: Number(f.rooms.value) || 1,
+        type: (f.querySelector('input[name="type"]:checked') || { value: 'any' }).value
+      };
+      // an impossible size range would break matching; drop it rather than block the shortcut
+      if (prefs.m2Min != null && prefs.m2Max != null && prefs.m2Min > prefs.m2Max) { prefs.m2Min = null; prefs.m2Max = null; }
+      state.prefs = prefs;
+      save();
+      addExample();
+    });
   }
 
   function checkedValues(form, name) {
@@ -332,6 +352,7 @@
       '<h1 style="margin-top:12px"><span class="giant grad reveal">' + n + '</span><span class="h1-sub reveal" style="--d:120ms">' +
       (n === 1 ? 'flat' : 'flats') + ' saved</span></h1>' +
       litHtml('Spot contract red flags, compare prices and know exactly what to ask the landlord before you sign.') +
+      '<p class="fact small muted">Only 18% of EU citizens have high financial literacy (<a href="https://europa.eu/eurobarometer/surveys/detail/2953" target="_blank" rel="noopener">Eurobarometer 2023</a>).</p>' +
       '<nav class="actions" aria-label="Actions">' +
       '<a class="btn btn-outline" href="#add">Add a flat <span class="arr" aria-hidden="true">→</span></a>' +
       '<button type="button" class="btn-outline" data-action="compare"' + (compareSel.length >= 2 ? '' : ' aria-disabled="true"') + '>Compare <span class="arr" aria-hidden="true">⇄</span></button>' +
@@ -352,6 +373,7 @@
         opt('match', 'Best match') + opt('cheap', 'Cheapest') + opt('safe', 'Safest') + '</select></label></div>' +
         '<p class="small muted" style="margin:-6px 0 16px">Tick 2 or 3 flats to compare them.</p>' +
         '<ul class="fgrid">' + items + '</ul>' +
+        '<div class="example-row"><button type="button" class="btn-outline" data-action="example">Try the example flat</button></div>' +
         '<div id="cmpCta"></div></div></section>';
     }
     app.innerHTML = hero + body;
@@ -409,7 +431,7 @@
     copy.isExample = true;
     state.flats.push(copy);
     if (!save()) { state.flats.pop(); return; }
-    go('#flat/' + encodeURIComponent(copy.id));
+    go('#flat/' + encodeURIComponent(copy.id) + '?tab=result');
   }
 
   /* ---------- [3] add a flat ---------- */
@@ -747,7 +769,8 @@
       '<h2>' + words[1] + '</h2><p class="lede">' + words[2] + '</p>' +
       (c.answered ? '<span class="counts">🟢 ' + c.green + ' OK · 🟡 ' + c.yellow + ' unclear · 🔴 ' + c.red + ' red</span>' : '') +
       incomplete + '</div>' +
-      (problems.length ? '<h2 class="result-h">What to look at (' + problems.length + ')</h2>' + list
+      (problems.length ? '<h2 class="result-h">What to look at (' + problems.length + ')</h2>' +
+        (worries().length ? '<p class="small muted sort-note">Sorted by your biggest worries first</p>' : '') + list
         : (c.answered ? '<p class="muted" style="margin-top:16px">Nothing to flag so far.</p>' : '')) +
       '</div>';
   }

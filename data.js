@@ -198,7 +198,7 @@ window.RRF_DATA = {
     photos: [],
     city: 'vilnius',
     district: 'jeruzale',
-    street: 'Maumedžių g. 25',
+    street: 'Pavyzdžio g. 1',
     price: 890,
     deposit: 890,
     m2: 73,

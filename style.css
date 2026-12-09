@@ -502,3 +502,9 @@ html.motion .lit.on .w { color: var(--fg); }
 .money-parts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; font-size: .9rem; color: var(--muted); }
 .money-note { margin-top: 16px; }
 .money-flag { font-size: .6em; align-self: center; }
+
+/* ---------- small additions ---------- */
+.fact { margin-top: 18px; max-width: 34em; line-height: 1.45; overflow-wrap: anywhere; }
+.fact a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+.sort-note { margin: -6px 0 14px; }
+.example-row { margin-top: 18px; }
