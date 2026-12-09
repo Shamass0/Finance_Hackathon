@@ -458,7 +458,7 @@
       '<div class="row2">' + inputField('buildYear', 'Build year', 'type="number" inputmode="numeric" min="1800" max="2100"') +
       '<label class="field" for="f-buildingType"><span class="label">Building type</span>' + selectHtml('buildingType', D.buildingTypes, 'Not stated') + '</label></div>' +
       '<label class="field" for="f-heating"><span class="label">Heating</span>' + selectHtml('heating', D.heatingTypes, 'Not stated') + '</label>' +
-      inputField('utilitiesEst', 'Utilities estimate, €/month', num) +
+      '<div class="row2">' + inputField('utilitiesEst', 'Utilities estimate, €/month', num) + inputField('agencyFee', 'Agency fee, €', num) + '</div>' +
       '<label class="field" for="f-type"><span class="label">Type</span>' + selectHtml('type', D.flatTypes, null) + '</label>' +
       '</details></div>' +
       '<p class="err" id="formErr" role="alert" style="margin-top:14px"></p>' +
@@ -514,7 +514,7 @@
     if (!errors.floor && !errors.floorsTotal && Number(f.floor.value) > Number(f.floorsTotal.value)) {
       errors.floor = 'Floor can not be higher than the number of floors.';
     }
-    var optional = ['minLeaseMonths', 'maxPeople', 'utilitiesEst', 'buildYear'];
+    var optional = ['minLeaseMonths', 'maxPeople', 'utilitiesEst', 'agencyFee', 'buildYear'];
     optional.forEach(function (n) {
       var v = f[n].value.trim();
       if (v === '') return;
@@ -551,7 +551,7 @@
       m2: num('m2'), rooms: num('rooms'), floor: num('floor'), floorsTotal: num('floorsTotal'),
       availableFrom: str('availableFrom'), minLeaseMonths: num('minLeaseMonths'), maxPeople: num('maxPeople'),
       pets: str('pets'), declaration: str('declaration'), buildYear: num('buildYear'),
-      buildingType: str('buildingType'), heating: str('heating'), utilitiesEst: num('utilitiesEst'), type: str('type'),
+      buildingType: str('buildingType'), heating: str('heating'), utilitiesEst: num('utilitiesEst'), agencyFee: num('agencyFee'), type: str('type'),
       answers: {}
     };
     state.flats.push(flat);
@@ -591,7 +591,8 @@
       ['Deposit', has(flat.deposit) ? euro(flat.deposit) : ''], ['Heating', flat.heating], ['Built', flat.buildYear],
       ['Available', flat.availableFrom], ['Min. lease', has(flat.minLeaseMonths) ? flat.minLeaseMonths + ' mo' : ''],
       ['Max people', flat.maxPeople], ['Pets', yn[flat.pets]], ['Declaration', flat.declaration === 'yes' ? 'Allowed' : flat.declaration === 'no' ? 'Not allowed' : ''],
-      ['Building', flat.buildingType], ['Utilities', has(flat.utilitiesEst) ? '~' + euro(flat.utilitiesEst) : ''], ['Type', typeObj && typeObj.label]
+      ['Building', flat.buildingType], ['Utilities', has(flat.utilitiesEst) ? '~' + euro(flat.utilitiesEst) : ''],
+      ['Agency fee', has(flat.agencyFee) ? euro(flat.agencyFee) : ''], ['Type', typeObj && typeObj.label]
     ].filter(function (f) { return has(f[1]); }).map(function (f) {
       return '<div class="fact' + (f[2] ? ' ' + f[2] : '') + '"><div class="label">' + f[0] + '</div><div class="v">' + esc(f[1]) + '</div></div>';
     }).join('');
@@ -625,6 +626,7 @@
       '</div></section>' +
 
       '<section class="band band-paper"><div class="wrap">' +
+      '<div class="card money" id="moneyCard" aria-live="polite">' + moneyHtml(flat) + '</div>' +
       '<div class="tabs" id="tabsBar" role="tablist" aria-label="Flat sections">' + TABS.map(function (t) {
         return '<button type="button" role="tab" id="tab-' + t.id + '" aria-controls="panel" data-tab="' + t.id + '" aria-selected="' + (t.id === tab) + '"' +
           (t.id === tab ? '' : ' tabindex="-1"') + '>' + t.label + '</button>';
@@ -635,6 +637,27 @@
 
     app.dataset.flat = flat.id;
     renderPanel(flat, tab);
+  }
+
+  function moneyHtml(flat) {
+    var m = R.money(flat);
+    function parts(list, withWhy) {
+      return list.map(function (p) {
+        return '<li>' + esc(p.label) + ' ' + euro(p.amount) + (withWhy && p.why ? ' · ' + esc(p.why) : '') + '</li>';
+      }).join('');
+    }
+    var risk = m.atRisk > 0 || m.atRiskParts.length
+      ? '<p class="money-num risk"><span class="money-flag" aria-hidden="true">🚩</span>' + euro(m.atRisk) + '<span class="money-tag">at risk from red flags</span></p>' +
+        '<ul class="money-parts">' + parts(m.atRiskParts, true) + '</ul>'
+      : '<p class="money-num ok">' + euro(0) + '<span class="money-tag">· no red flags</span></p>';
+    return '<h2 class="h3">Money</h2>' +
+      '<div class="money-row"><p class="label">Cash needed to move in</p>' +
+      '<p class="money-num">' + euro(m.moveIn) + '</p><ul class="money-parts">' + parts(m.moveInParts) + '</ul></div>' +
+      '<div class="money-row"><p class="label">Money at risk</p>' + risk + '</div>' +
+      '<div class="money-row"><p class="label">Real yearly cost</p>' +
+      '<p class="money-num">' + euro(m.yearly) + '</p><p class="small muted">Rent + utilities × 12</p></div>' +
+      '<p class="small muted money-note">All amounts are estimates.' +
+      (m.utilitiesMissing ? ' Utilities not entered, so these are lower than real.' : '') + '</p>';
   }
 
   function selectTab(flat, tab, focusTab) {
@@ -906,6 +929,8 @@
       b.setAttribute('aria-pressed', b.dataset.val === val);
     });
     document.getElementById('qProg').innerHTML = progressHtml(flat);
+    var mc = document.getElementById('moneyCard');
+    if (mc) mc.innerHTML = moneyHtml(flat);
   }
 
   applyTheme(isDark() ? 'dark' : 'light', false);

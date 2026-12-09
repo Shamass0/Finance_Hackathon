@@ -14,6 +14,7 @@
     var n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
     return isFinite(n) ? n : null;
   }
+  function nonNeg(n) { return n !== null && n >= 0 ? n : null; }
   function str(v) { return typeof v === 'string' ? v : (v === null || v === undefined ? '' : String(v)); }
   function oneOf(v, list, dflt) { return list.indexOf(v) >= 0 ? v : dflt; }
   function strList(v) { return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string'; }) : []; }
@@ -71,6 +72,7 @@
       buildingType: str(f.buildingType),
       heating: str(f.heating),
       utilitiesEst: num(f.utilitiesEst),
+      agencyFee: nonNeg(num(f.agencyFee)),
       type: oneOf(f.type, TYPES, 'flat'),
       answers: cleanAnswers(f.answers)
     };
@@ -282,6 +284,51 @@
     return res;
   }
 
+  // ---------- money ----------
+  // Red problems that put money at risk, one entry per category.
+  var RISK = [
+    { cat: 'deposit', label: 'Deposit',
+      reasons: { q1: 'deposit not written down', q2: 'no return rules', 'listing-deposit': 'over two months of rent' } },
+    { cat: 'utilities', label: 'Surprise bills (3 months)',
+      reasons: { q3: 'bills not named', 'listing-utilities': 'bills unknown', 'listing-heating': 'electric heating' } },
+    { cat: 'notice', label: 'One month\'s rent',
+      reasons: { q4: 'notice period not equal' } }
+  ];
+
+  function money(flat) {
+    flat = flat || {};
+    var price = flat.price > 0 ? flat.price : 0;
+    var dep = flat.deposit > 0 ? flat.deposit : 0;
+    var fee = flat.agencyFee > 0 ? flat.agencyFee : 0;
+    var hasUtil = flat.utilitiesEst !== null && flat.utilitiesEst !== undefined && flat.utilitiesEst >= 0;
+    var util = hasUtil ? flat.utilitiesEst : 0;
+
+    var moveInParts = [{ label: 'First month\'s rent', amount: price }, { label: 'Deposit', amount: dep }];
+    if (fee) moveInParts.push({ label: 'Agency fee', amount: fee });
+    if (util) moveInParts.push({ label: 'Utilities (1st month)', amount: util });
+
+    var reds = problems(flat, []).filter(function (p) { return p.level === 'red'; })
+      .map(function (p) { return p.id; });
+    var atRiskParts = [], utilitiesMissing = !hasUtil;
+    RISK.forEach(function (r) {
+      var hit = null;
+      Object.keys(r.reasons).forEach(function (id) { if (!hit && reds.indexOf(id) >= 0) hit = id; });
+      if (!hit) return;
+      var amount = r.cat === 'deposit' ? dep : r.cat === 'utilities' ? util * 3 : price;
+      atRiskParts.push({ label: r.label, amount: amount, why: r.reasons[hit], cat: r.cat });
+    });
+
+    function sum(list) { return list.reduce(function (t, x) { return t + x.amount; }, 0); }
+    return {
+      moveIn: sum(moveInParts),
+      moveInParts: moveInParts,
+      atRisk: sum(atRiskParts),
+      atRiskParts: atRiskParts,
+      yearly: (price + util) * 12,
+      utilitiesMissing: utilitiesMissing
+    };
+  }
+
   // ---------- match ----------
   function match(flat, prefs) {
     if (!prefs) return { pct: null, reasons: [] };
@@ -391,6 +438,7 @@
     askList: askList,
     biggestRedFlag: biggestRedFlag,
     priceVerdict: priceVerdict,
+    money: money,
     match: match,
     summaryText: summaryText
   };
