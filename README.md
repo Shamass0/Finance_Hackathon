@@ -11,7 +11,7 @@ Students sign their first rental contract without knowing what to check. Then th
 ## How it works
 1. **Preferences:** your worries (deposit, bills, eviction, repairs, fees), city (Vilnius, Kaunas, Klaipėda, Šiauliai, Panevėžys, Marijampolė, Palanga), districts, max rent, size, rooms, flat / house / co-living.
 2. **Dashboard:** all saved flats as cards with photo, 🟢🟡🔴 result, match % and price estimate. Sort them, or tick 2-3 to compare.
-3. **Add a flat:** paste the listing text from aruodas.lt or skelbiu.lt and press **Auto-fill**, or type the details yourself. Auto-filled fields are marked "please check". Photos are optional.
+3. **Add a flat:** paste the listing text from aruodas.lt or skelbiu.lt and press **Auto-fill**, or type the details yourself. Auto-filled fields are marked "please check". Photos are optional: up to 3 per flat, from the gallery or the camera.
 4. **Flat page:**
    - **Contract check:** 8 plain-language Yes / No / Not sure questions.
    - **Result:** a big traffic light and a verdict ("Do not sign yet" / "Ask these first" / "OK to sign"). The things you worry about come first. Each red or yellow item has a "What to ask" button and a "✓ Landlord agreed in writing" toggle that turns it green.
@@ -56,7 +56,7 @@ Plain HTML, CSS and JavaScript, with no framework, backend or build step. It is 
 | Time | Step |
 |---|---|
 | 08:50 | Repo created; tested commit and push |
-| 08:55 | Project rules for the AI build assistant (CLAUDE.md) |
+| 08:55 | Project rules for the AI build assistant (CLAUDE.md, kept locally and removed from the repo at the end) |
 | 09:12 | **v1:** worries, 8-question checklist, traffic light, landlord questions with Copy, example contract |
 | 09:15 | v1 review fixes (saved-answer validation, confirm before reset, mobile layout) |
 | 09:35-09:41 | **v2:** preferences, dashboard, add flat with photos, per-flat checklist, match %, price verdict, compare, banking-app theme |
@@ -67,6 +67,7 @@ Plain HTML, CSS and JavaScript, with no framework, backend or build step. It is 
 | 10:20-10:45 | Criteria audit; Money card (move-in cash, money at risk, yearly cost); IRD district safety link (fixed a 403 link, bigger button); worries-first note; housing-cost fact (Eurostat); example flat always reachable; fake example address |
 | 10:50-11:01 | Paste-the-listing auto-fill; review with messy pastes (similar listings, loan calculator) and parser fixes |
 | 11:01-11:12 | Rent vs income check; "Landlord agreed in writing" toggle; tap-to-learn words; viewing checklist; second example flat |
+| 11:13 | Photo upload from the gallery as well as the camera (the picker had been camera-only on phones) |
 | Final | Final review against all criteria, then "Final version" |
 
 Built with Claude Code using parallel agents: content and logic, screens and theme, and a separate review agent that tested each version on a phone-sized screen.
