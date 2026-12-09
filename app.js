@@ -27,7 +27,13 @@
       if (s && typeof s === 'object') {
         state.step = Math.min(Math.max(parseInt(s.step, 10) || 0, 0), LAST);
         state.worries = Array.isArray(s.worries) ? s.worries : [];
-        state.answers = s.answers && typeof s.answers === 'object' ? s.answers : {};
+        state.answers = {};
+        if (s.answers && typeof s.answers === 'object') {
+          DATA.questions.forEach(function (q) {
+            var a = s.answers[q.id];
+            if (a === 'yes' || a === 'no' || a === 'unsure') state.answers[q.id] = a;
+          });
+        }
       }
     } catch (e) { /* ignore */ }
   }
@@ -86,7 +92,12 @@
     window.scrollTo(0, 0);
   }
 
+  function hasAnswers() {
+    return Object.keys(state.answers).length > 0;
+  }
+
   function startOver() {
+    if (hasAnswers() && !window.confirm('Start over? Your answers will be cleared.')) return;
     state = { step: 0, worries: [], answers: {} };
     save();
     render();
@@ -95,6 +106,7 @@
   }
 
   function loadExample() {
+    if (hasAnswers() && !window.confirm('Load the example contract? Your answers will be replaced.')) return;
     state.worries = (DATA.example.worries || []).slice();
     state.answers = Object.assign({}, DATA.example.answers);
     go(2);
@@ -205,7 +217,7 @@
       d.appendChild(el('p', 'w', it.level === 'red' ? it.q.why.no : it.q.why.unsure));
       stepEl.appendChild(d);
     });
-    if (c.green) {
+    if (c.green && items.length) {
       stepEl.appendChild(el('p', 'ok', '🟢 ' + c.green + ' answered Yes, those look fine.'));
     }
   }
@@ -260,13 +272,15 @@
     var wrap = el('div');
     var msg = el('span', 'copied');
     msg.setAttribute('role', 'status');
+    var msgTimer;
     var btn = button('📋 Copy questions', 'primary', function () {
+      clearTimeout(msgTimer);
       copyText(askText(items)).then(function () {
         msg.textContent = 'Copied!';
       }, function () {
         msg.textContent = 'Could not copy, please select the text.';
       });
-      setTimeout(function () { msg.textContent = ''; }, 2500);
+      msgTimer = setTimeout(function () { msg.textContent = ''; }, 2500);
     });
     wrap.appendChild(btn);
     wrap.appendChild(msg);

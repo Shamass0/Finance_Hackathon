@@ -55,8 +55,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .light.red { background: var(--red-bg); border-color: var(--red); }
 .light .big { font-size: 3.4rem; line-height: 1.1; }
 .light .verdict { font-size: 1.4rem; font-weight: 700; margin: 4px 0 12px; }
-.counts { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-.counts span { background: #fff; border-radius: 999px; padding: 6px 12px; font-weight: 600; border: 2px solid var(--line); }
+.counts { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.counts span { background: #fff; border-radius: 999px; padding: 6px 10px; white-space: nowrap; font-weight: 600; border: 2px solid var(--line); }
+
+@media (max-width: 420px) {
+  .counts { gap: 4px; }
+  .counts span { padding: 5px 7px; font-size: 0.85rem; }
+}
 
 .issue { border-left: 6px solid; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #fafbfd; }
 .issue.red { border-color: var(--red); }
