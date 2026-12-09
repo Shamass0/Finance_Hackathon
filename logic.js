@@ -499,6 +499,21 @@
       .filter(function (l) { return l.length > 0; });
     if (!lines.length) return;
     var folded = lines.map(fold);
+    // Drop "similar listings" / mortgage-calculator noise: from a marker line, skip lines
+    // until one that looks like a normal "Label: value" line again.
+    var NOISE_RE = /panas(?:us|ios|ius|ūs)|similar|related listings|paskolos skaiciuokl|skaiciuokle|mortgage calc/;
+    var keepL = [], keepF = [], skipping = false;
+    for (var li = 0; li < lines.length; li++) {
+      var fl = folded[li];
+      if (keepL.length >= 2 && NOISE_RE.test(fl)) { skipping = true; continue; }
+      if (skipping) {
+        if (/^[a-z][a-z .]{2,40}:\s*\S/.test(fl) && !/kamb|€\s*\/\s*men|eur\s*\/\s*men/.test(fl)) skipping = false;
+        else continue;
+      }
+      keepL.push(lines[li]); keepF.push(fl);
+    }
+    lines = keepL; folded = keepF;
+    if (!lines.length) return;
     var all = folded.join('\n');
     var allSp = folded.join(' ');
     var nowY = new Date().getFullYear();
@@ -544,10 +559,13 @@
     else if (/\bkambarys\b|\broom\b/.test(allSp)) set('type', 'coliving');
 
     // --- price ---
+    if ((v = after(L('(?:nuomos\\s+)?(?:kaina|price|rent)')))) {
+      if (!/^[^\n]{0,15}\/\s*(?:m2|m²|kv)/.test(v.n)) set('price', firstNum(v.n), 50, 10000);
+    }
     var priceRe = /(\d[\d \.,']*)\s*(?:€|eur\b|eur\.)\s*(?:\/|per|i)\s*(?:men|mon|mo\b)/g;
     while (F.price === undefined && (m = priceRe.exec(all))) {
       // skip "Komunaliniai mokesčiai: ~60 €/mėn." and similar
-      if (/(?:mokesc|komunal|utilit|bills|sildym|heating)[^\n]{0,30}$/.test(all.slice(Math.max(0, m.index - 40), m.index))) continue;
+      if (/(?:mokesc|komunal|utilit|bills|sildym|heating|imok|paskol|skaiciuokl|mortgage|loan)[^\n]{0,30}$/.test(all.slice(Math.max(0, m.index - 40), m.index))) continue;
       set('price', firstNum(m[1]), 50, 10000);
     }
     if (F.price === undefined && (v = after(L('(?:nuomos\\s+)?(?:kaina|price|rent)')))) {
@@ -565,7 +583,7 @@
     if (F.deposit === undefined && /be uzstato|no deposit|uzstato nereikia/.test(allSp)) set('deposit', 0);
 
     // --- area ---
-    if ((v = after(L('(?:bendras\\s+)?(?:plotas|area|size)')))) set('m2', firstNum(v.n), 8, 1000);
+    if ((v = after(L('(?:bendras\\s+)?(?:plotas|area|size)(?:\\s*,\\s*(?:m²|m2|kv\\.?\\s*m\\.?|sq\\.?\\s*m))?')))) set('m2', firstNum(v.n), 8, 1000);
     if (F.m2 === undefined && (m = /(\d+(?:[.,]\d{1,2})?)\s*(?:m²|m2\b|kv\.?\s*m|sq\.?\s*m)/.exec(all))) set('m2', firstNum(m[1]), 8, 1000);
 
     // --- rooms ---
@@ -573,13 +591,18 @@
     if (F.rooms === undefined && (m = /(?:^|[^\d])(\d{1,2})\s*(?:-?\s*)(?:kambar|k\. butas|rooms?\b|room flat)/.exec(all))) set('rooms', +m[1], 1, 20);
 
     // --- floor / floors total ---
-    if ((m = /(-?\d{1,2})\s*(?:-?as|-?ame)?\s*aukst\w*\s*(?:is|\/)\s*(\d{1,2})/.exec(all)) ||
-        (m = /(?:aukstas|floor)\s*:?\s*(-?\d{1,2})\s*(?:\/|is|of)\s*(\d{1,2})/.exec(all)) ||
-        (m = /(-?\d{1,2})\s*(?:\/|of)\s*(\d{1,2})\s*(?:aukst|floor)/.exec(all))) {
-      if (+m[1] <= +m[2]) { set('floor', +m[1], -2, 60); set('floorsTotal', +m[2], 1, 60); }
+    if ((v = after(L('(?:aukstas|floor)')))) {
+      if ((m = /^(-?\d{1,2})\s*(?:\/|is|of)\s*(\d{1,2})/.exec(v.n)) && +m[1] <= +m[2]) { set('floor', +m[1], -2, 60); set('floorsTotal', +m[2], 1, 60); }
+      else set('floor', firstInt(v.n), -2, 60);
     }
     if (F.floorsTotal === undefined && (v = after(L('(?:aukstu\\s*(?:sk\\.?|skaicius)|floors total|number of floors|total floors|floors)')))) set('floorsTotal', firstInt(v.n), 1, 60);
-    if (F.floor === undefined && (v = after(L('(?:aukstas|floor)')))) set('floor', firstInt(v.n), -2, 60);
+    if (F.floor === undefined) {
+      if ((m = /(-?\d{1,2})\s*(?:-?as|-?ame)?\s*aukst\w*\s*(?:is|\/)\s*(\d{1,2})/.exec(all)) ||
+          (m = /(?:aukstas|floor)\s*:?\s*(-?\d{1,2})\s*(?:\/|is|of)\s*(\d{1,2})/.exec(all)) ||
+          (m = /(-?\d{1,2})\s*(?:\/|of)\s*(\d{1,2})\s*(?:aukst|floor)/.exec(all))) {
+        if (+m[1] <= +m[2]) { set('floor', +m[1], -2, 60); set('floorsTotal', +m[2], 1, 60); }
+      }
+    }
     if (F.floor !== undefined && F.floorsTotal !== undefined && F.floor > F.floorsTotal) { delete F.floor; delete F.floorsTotal; }
 
     // --- available from ---
@@ -613,6 +636,9 @@
     // --- build year ---
     if ((v = after(new RegExp(B + '(?:statybos metai|pastatymo metai|year built|build year|built in|built)')))) {
       if ((m = /(1[89]\d\d|20\d\d)/.exec(v.n))) set('buildYear', +m[1], 1800, nowY + 3);
+    }
+    if (F.buildYear === undefined && (v = after(new RegExp(B + 'metai(?=\\s*:)')))) {
+      if ((m = /^(1[89]\d\d|20\d\d)(?!\d)/.exec(v.n))) set('buildYear', +m[1], 1800, nowY + 3);
     }
     if (F.buildYear === undefined && (m = /(1[89]\d\d|20\d\d)\s*m\.?\s*(?:statyb|pastat|renov)/.exec(allSp))) set('buildYear', +m[1], 1800, nowY + 3);
 
@@ -681,7 +707,7 @@
   function cleanPart(p) { return fwords(p).replace(/\b(?:m|miestas|sav|savivaldybe|r|raj|rajonas|mkr|mikrorajonas|sen|seniunija)\b/g, ' ').replace(/\s+/g, ' ').trim(); }
 
   function parsePlace(lines, folded, allSp, F) {
-    var cityId = null, distId = null, street = null, i, j;
+    var cityId = null, distId = null, street = null, i, j, titleCity = false;
     function cityOfPart(p) {
       var w = cleanPart(p);
       for (var id in CITY_FORMS) if (CITY_FORMS[id].indexOf(w) >= 0) return id;
@@ -694,13 +720,15 @@
       return null;
     }
     // 1) Title-like line "Vilnius, Jeruzalė, Maumedžių g." (comma or / separated parts).
-    for (i = 0; i < lines.length && !cityId; i++) {
+    // Keep scanning comma lines (same city only) until one also names a known district.
+    for (i = 0; i < lines.length && !(cityId && distId); i++) {
       var parts = lines[i].split(/\s*[,\/|·•]\s*|\s+[-–]\s+/);
       if (parts.length < 2 || lines[i].length > 200) continue;
       for (j = 0; j < parts.length; j++) {
         var c = cityOfPart(parts[j]);
-        if (!c) continue;
+        if (!c || (cityId && c !== cityId)) continue;
         cityId = c;
+        titleCity = true;
         for (var k = 0; k < parts.length; k++) {
           if (k === j) continue;
           if (!distId) distId = distOfPart(parts[k], c);
@@ -741,7 +769,7 @@
       else lv.split(/\s*,\s*/).forEach(function (p) { if (!distId) distId = uniqueDistrict(cleanPart(p)); });
     }
     // 4) District name anywhere in the text (within the known city, or unique across all cities).
-    if (!distId) {
+    if (!distId && !titleCity) {
       var pool = cityId ? DATA.districts.filter(function (d) { return d.city === cityId; }) : DATA.districts;
       var bestAt = 1e9;
       pool.forEach(function (d) {

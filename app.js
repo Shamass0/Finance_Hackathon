@@ -581,7 +581,12 @@
     try { res = typeof R.parseListing === 'function' ? R.parseListing(text) : null; } catch (e) { res = null; }
     var f = document.getElementById('addForm');
     var fields = (res && res.fields) || {};
-    Array.prototype.forEach.call(f.querySelectorAll('.is-auto'), clearAuto);
+    // values from an earlier Auto-fill that the user did not touch are emptied first,
+    // so a second paste never leaves old values looking hand-typed
+    Array.prototype.forEach.call(f.querySelectorAll('.is-auto'), function (el) {
+      if (el.name !== 'city') el.value = '';
+      clearAuto(el);
+    });
 
     var filled = [];
     var cityEl = f.city, distEl = f.district;
