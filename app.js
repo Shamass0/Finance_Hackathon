@@ -121,6 +121,89 @@
     return ok;
   }
 
+  /* ---------- tap-to-learn words ---------- */
+
+  // Escapes `text` and adds an ⓘ button after the first match of each glossary word.
+  // `used` is shared by all texts of one item, so each word gets one ⓘ per card.
+  function gloss(text, used) {
+    text = String(text == null ? '' : text);
+    var hits = [];
+    (D.glossary || []).forEach(function (g) {
+      if (used[g.id]) return;
+      var m = g.match.exec(text);
+      if (m) hits.push({ g: g, i: m.index, end: m.index + m[0].length });
+    });
+    hits.sort(function (a, b) { return a.i - b.i; });
+    var out = '', at = 0;
+    hits.forEach(function (h) {
+      if (h.i < at) return; // overlaps an earlier word
+      used[h.g.id] = true;
+      var word = text.slice(h.i, h.end);
+      out += esc(text.slice(at, h.i)) + '<span class="gl">' + esc(word) +
+        '<button type="button" class="gl-btn" data-term="' + esc(h.g.id) + '" aria-expanded="false" aria-controls="glossPop"' +
+        ' aria-label="What does ' + esc(h.g.term.toLowerCase()) + ' mean?"><span aria-hidden="true">ⓘ</span></button></span>';
+      at = h.end;
+    });
+    return out + esc(text.slice(at));
+  }
+
+  var glossPop = document.createElement('div');
+  glossPop.id = 'glossPop';
+  glossPop.className = 'gloss-pop';
+  glossPop.setAttribute('aria-live', 'polite');
+  glossPop.hidden = true;
+  document.body.appendChild(glossPop);
+  var glossBtn = null;
+
+  function closeGloss(refocus) {
+    if (!glossBtn) return;
+    var b = glossBtn;
+    glossBtn = null;
+    b.setAttribute('aria-expanded', 'false');
+    b.removeAttribute('aria-describedby');
+    glossPop.hidden = true;
+    glossPop.innerHTML = '';
+    if (refocus && document.body.contains(b)) b.focus();
+  }
+
+  function openGloss(btn) {
+    var g = (D.glossary || []).filter(function (x) { return x.id === btn.dataset.term; })[0];
+    if (!g) return;
+    closeGloss(false);
+    glossBtn = btn;
+    glossPop.innerHTML = '<p id="glossText"><b>' + esc(g.term) + ':</b> ' + esc(g.text) + '</p>';
+    glossPop.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    btn.setAttribute('aria-describedby', 'glossText');
+    // keep the bubble inside the screen, below the word (or above it near the bottom)
+    var vw = document.documentElement.clientWidth;
+    var w = Math.min(300, vw - 24);
+    glossPop.style.width = w + 'px';
+    var r = btn.getBoundingClientRect();
+    var left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, vw - w - 12));
+    var top = r.bottom + 8;
+    var h = glossPop.offsetHeight;
+    if (top + h > window.innerHeight - 8 && r.top - h - 8 > 8) top = r.top - h - 8;
+    glossPop.style.left = (left + window.pageXOffset) + 'px';
+    glossPop.style.top = (top + window.pageYOffset) + 'px';
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.gl-btn');
+    if (b) {
+      if (glossBtn === b) closeGloss(false); else openGloss(b);
+      return;
+    }
+    if (glossBtn && !glossPop.contains(e.target)) closeGloss(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && glossBtn) { e.preventDefault(); closeGloss(true); }
+  });
+  var glossW = window.innerWidth;
+  window.addEventListener('resize', function () {
+    if (window.innerWidth !== glossW) { glossW = window.innerWidth; closeGloss(false); }
+  });
+
   function topbar(opts) {
     opts = opts || {};
     var back = opts.back ? '<a class="btn icon-btn" href="' + opts.back + '" aria-label="Back"><span aria-hidden="true">←</span></a>' : '';
@@ -197,6 +280,7 @@
 
   function route() {
     clearTimers();
+    closeGloss(false);
     var r = parseHash();
     if (!state.prefs && r.name !== 'prefs') { location.replace('#prefs'); return; }
     delete app.dataset.flat;
@@ -842,6 +926,7 @@
 
   function renderPanel(flat, tab) {
     var panel = document.getElementById('panel');
+    closeGloss(false);
     if (tab === 'check') panel.innerHTML = checkPanel(flat);
     else if (tab === 'result') panel.innerHTML = resultPanel(flat);
     else panel.innerHTML = askPanel(flat);
@@ -851,9 +936,10 @@
     var labels = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
     var qs = D.questions.map(function (q, i) {
       var a = flat.answers && flat.answers[q.id];
+      var used = {};
       return '<div class="card" data-q="' + q.id + '"><p class="q-num">Question ' + (i + 1) + ' of ' + D.questions.length + '</p>' +
-        '<h3 class="q-text" id="qt-' + q.id + '">' + esc(q.text) + '</h3><p class="q-hint">' + esc(q.hint) + '</p>' +
-        '<div class="answers" role="group" aria-labelledby="qt-' + q.id + '">' + ['yes', 'no', 'unsure'].map(function (v) {
+        '<h3 class="q-text" id="qt-' + q.id + '">' + gloss(q.text, used) + '</h3><p class="q-hint">' + gloss(q.hint, used) + '</p>' +
+        '<div class="answers" role="group" aria-label="' + esc(q.text) + '">' + ['yes', 'no', 'unsure'].map(function (v) {
           return '<button type="button" data-answer="' + q.id + '" data-val="' + v + '" aria-pressed="' + (a === v) + '">' + labels[v] + '</button>';
         }).join('') + '</div></div>';
     }).join('');
@@ -884,11 +970,12 @@
       var tags = (p.worried ? '<span class="tag">👀 you worried about this</span>' : '') +
         (p.source === 'listing' ? '<span class="tag">from the listing</span>' : '');
       var boxId = 'ask-' + i;
+      var used = {};
       return '<div class="card problem ' + esc(p.level) + '">' +
         '<span class="lvl ' + esc(p.level) + '">' + lvl + '</span>' +
-        '<h3>' + esc(p.title) + '</h3>' +
+        '<h3>' + gloss(p.title, used) + '</h3>' +
         (tags ? '<div class="tags">' + tags + '</div>' : '') +
-        (p.why ? '<p class="why">' + esc(p.why) + '</p>' : '') +
+        (p.why ? '<p class="why">' + gloss(p.why, used) + '</p>' : '') +
         (p.ask ? '<button type="button" class="btn-outline ask-toggle" data-ask-toggle="' + boxId + '" aria-expanded="false" aria-controls="' + boxId + '">' +
           'What to ask <span class="chev" aria-hidden="true">→</span></button>' +
           '<div class="ask-box" id="' + boxId + '" hidden><p class="q">“' + esc(p.ask) + '”</p>' +
@@ -901,7 +988,7 @@
     var fixedList = fixed.map(function (p) {
       return '<div class="card problem green fixed">' +
         '<span class="lvl green">🟢 Fixed in writing</span>' +
-        '<h3>' + esc(p.title) + '</h3>' +
+        '<h3>' + gloss(p.title, {}) + '</h3>' +
         '<p class="why">The landlord agreed to this in writing. Keep that message or the signed change.</p>' +
         '<button type="button" class="btn-outline agree-btn" data-agree="' + esc(p.id) + '" aria-pressed="true">' +
           'Undo<span class="sr-only">: landlord agreed in writing</span></button>' +

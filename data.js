@@ -105,6 +105,21 @@ window.RRF_DATA = {
       ask: 'Could you write when and how much the rent can go up?'
     }
   ],
+  // Tap-to-learn words. `match` finds the word in question, hint and result texts.
+  glossary: [
+    { id: 'deposit', term: 'Deposit', match: /\bdeposits?\b/i,
+      text: 'Money you pay at the start that you should get back when you leave, minus real damage.' },
+    { id: 'notice', term: 'Notice period', match: /\bnotice(?:\s+periods?)?\b/i,
+      text: 'How many days before leaving you or the landlord must tell the other side.' },
+    { id: 'indexation', term: 'Indexation', match: /\bindexation\b/i,
+      text: 'A rule that lets rent rise each year, usually with inflation.' },
+    { id: 'wear', term: 'Normal wear and tear', match: /\b(?:normal\s+)?wear(?:\s+and\s+tear)?\b/i,
+      text: 'Small damage from everyday living (faded paint, worn floor) that you should not pay for.' },
+    { id: 'declaration', term: 'Declaration', match: /\bdeclar(?:ations?|e|ed|ing)\b|\bregister(?:ing)?\s+your\s+address\b/i,
+      text: 'Registering this flat as your official home address; some landlords don\'t allow it.' },
+    { id: 'utilities', term: 'Utilities', match: /\butilit(?:y|ies)(?:\s+bills?)?\b|\bbills?\b/i,
+      text: 'Bills for heating, water, electricity, gas and building upkeep.' }
+  ],
   cities: [
     { id: 'vilnius', name: 'Vilnius' },
     { id: 'kaunas', name: 'Kaunas' },
