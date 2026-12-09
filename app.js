@@ -53,15 +53,31 @@
     root.classList.add('motion');
     io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        var t = en.target;
-        if (t.classList.contains('lit')) t.classList.add('on');
-        if (t.classList.contains('reveal')) t.classList.add('in');
-        // images are watched through their parent: a fully clipped element never "intersects"
-        Array.prototype.forEach.call(t.children, function (c) { if (c.classList.contains('img-reveal')) c.classList.add('in'); });
-        io.unobserve(t);
+        // reveal when visible, or when already scrolled past (so nothing stays hidden above)
+        if (en.isIntersecting || en.boundingClientRect.bottom < 0) showEl(en.target);
       });
     }, { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+    // fallback: a fast scroll or a jump can skip an element without any observer callback
+    var ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () {
+        ticking = false;
+        Array.prototype.forEach.call(app.querySelectorAll('.reveal:not(.in), .lit:not(.on), .img-reveal:not(.in)'), function (el) {
+          var t = el.classList.contains('img-reveal') ? el.parentElement : el;
+          if (t.getBoundingClientRect().top < window.innerHeight) showEl(t);
+        });
+      });
+    }, { passive: true });
+  }
+
+  function showEl(t) {
+    if (t.classList.contains('lit')) t.classList.add('on');
+    if (t.classList.contains('reveal')) t.classList.add('in');
+    // images are watched through their parent: a fully clipped element never "intersects"
+    Array.prototype.forEach.call(t.children, function (c) { if (c.classList.contains('img-reveal')) c.classList.add('in'); });
+    if (io) io.unobserve(t);
   }
 
   function animate() {

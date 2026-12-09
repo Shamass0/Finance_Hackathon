@@ -11,6 +11,7 @@ window.RRF_DATA = {
     {
       id: 'q1',
       text: 'Is the deposit written down, about one month?',
+      short: 'Deposit amount',
       hint: 'Find "deposit" near the rent amount.',
       worries: ['deposit', 'fees'],
       why: {
@@ -22,6 +23,7 @@ window.RRF_DATA = {
     {
       id: 'q2',
       text: 'Does it say when you get the deposit back?',
+      short: 'Deposit return rules',
       hint: 'Look for a return date and reasons it can be kept.',
       worries: ['deposit'],
       why: {
@@ -33,6 +35,7 @@ window.RRF_DATA = {
     {
       id: 'q3',
       text: 'Does it say who pays heating, water and power?',
+      short: 'Who pays the bills',
       hint: 'Check that winter heating is named.',
       worries: ['utilities', 'fees'],
       why: {
@@ -44,6 +47,7 @@ window.RRF_DATA = {
     {
       id: 'q4',
       text: 'Is the notice period the same for both of you?',
+      short: 'Notice period',
       hint: 'Search for "notice" or "ending the contract".',
       worries: ['eviction'],
       why: {
@@ -55,6 +59,7 @@ window.RRF_DATA = {
     {
       id: 'q5',
       text: 'Does the landlord pay to fix normal wear?',
+      short: 'Who pays for repairs',
       hint: 'Look for a "repairs" section.',
       worries: ['repairs', 'fees'],
       why: {
@@ -66,6 +71,7 @@ window.RRF_DATA = {
     {
       id: 'q6',
       text: 'Is there a move-in photo list of damage?',
+      short: 'Move-in photos / damage list',
       hint: 'Check for signed photos or a list of furniture.',
       worries: ['deposit', 'repairs'],
       why: {
@@ -77,6 +83,7 @@ window.RRF_DATA = {
     {
       id: 'q7',
       text: 'Can you read the whole contract easily?',
+      short: 'Contract language',
       hint: 'If you need a translator for key parts, pick No.',
       worries: ['fees', 'eviction'],
       why: {
@@ -88,6 +95,7 @@ window.RRF_DATA = {
     {
       id: 'q8',
       text: 'Does it say when the rent can go up?',
+      short: 'Rent increase rules',
       hint: 'Look for "increase" or "indexation" near the rent.',
       worries: ['fees', 'eviction'],
       why: {

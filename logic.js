@@ -82,7 +82,7 @@
     if (!p || typeof p !== 'object') return null;
     var ds = strList(p.districts);
     var c = city(p.city) ? p.city
-      : (p.city === undefined && ds.some(function (id) { return cityOfDistrict(id) === 'vilnius'; }) ? 'vilnius' : null);
+      : (p.city === undefined ? 'vilnius' : null); // old v2 prefs had no city: they were all Vilnius
     return {
       worries: strList(p.worries),
       city: c,
@@ -229,7 +229,7 @@
       list.push({
         id: q.id,
         level: ans === 'no' ? 'red' : 'yellow',
-        title: q.text,
+        title: q.short || q.text,
         why: q.why[ans],
         ask: q.ask,
         worried: q.worries.some(function (w) { return hasWorry(worries, w); }),
