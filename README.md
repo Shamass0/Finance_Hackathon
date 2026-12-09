@@ -20,7 +20,7 @@ Students sign their first rental contract without knowing what to check. Then th
    - **District safety:** a link to the official police crime map (maps.ird.lt). The app gives no ratings of its own.
 5. **Compare:** 2-3 flats side by side, with the best value in each row highlighted.
 
-**Why it matters:** only 18% of EU citizens have high financial literacy ([Flash Eurobarometer 525, 2023](https://europa.eu/eurobarometer/surveys/detail/2953)).
+**Why it matters:** 27.4% of people in Lithuania renting at market price spend over 40% of their disposable income on housing, rent and utilities included (EU average: 18.5%). Source: [Eurostat, housing cost overburden rate by tenure status (ilc_lvho07c), 2023](https://ec.europa.eu/eurostat/databrowser/view/ilc_lvho07c/default/table?lang=en).
 
 **Quick demo:** open the link, save any preferences, then press **"Try the example flat"**.
 

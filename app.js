@@ -352,7 +352,7 @@
       '<h1 style="margin-top:12px"><span class="giant grad reveal">' + n + '</span><span class="h1-sub reveal" style="--d:120ms">' +
       (n === 1 ? 'flat' : 'flats') + ' saved</span></h1>' +
       litHtml('Spot contract red flags, compare prices and know exactly what to ask the landlord before you sign.') +
-      '<p class="fact small muted">Only 18% of EU citizens have high financial literacy (<a href="https://europa.eu/eurobarometer/surveys/detail/2953" target="_blank" rel="noopener">Eurobarometer 2023</a>).</p>' +
+      '<p class="fact small muted">27.4% of renters in Lithuania spend over 40% of their income on housing (<a href="https://ec.europa.eu/eurostat/databrowser/view/ilc_lvho07c/default/table?lang=en" target="_blank" rel="noopener">Eurostat 2023</a>).</p>' +
       '<nav class="actions" aria-label="Actions">' +
       '<a class="btn btn-outline" href="#add">Add a flat <span class="arr" aria-hidden="true">→</span></a>' +
       '<button type="button" class="btn-outline" data-action="compare"' + (compareSel.length >= 2 ? '' : ' aria-disabled="true"') + '>Compare <span class="arr" aria-hidden="true">⇄</span></button>' +
