@@ -197,7 +197,7 @@
     var hero =
       '<header class="hero">' + topbar() +
       '<p class="hero-label">Check a flat before you sign</p>' +
-      '<h1 class="big-number">' + n + ' <small>' + (n === 1 ? 'flat' : 'flats') + ' checked</small></h1>' +
+      '<h1 class="big-number">' + n + ' <small>' + (n === 1 ? 'flat' : 'flats') + ' saved</small></h1>' +
       '<p class="hero-sub">Spot contract red flags and compare prices.</p>' +
       '<nav class="tiles" aria-label="Actions">' +
       '<a class="btn tile" href="#add"><span class="ti" aria-hidden="true">＋</span>Add a flat</a>' +
@@ -233,7 +233,7 @@
     var pi = priceInfo(flat);
     var mp = matchPct(flat);
     var title = flatTitle(flat);
-    var sub = [R.districtName(flat.district), has(flat.rooms) ? flat.rooms + ' rooms' : '', has(flat.m2) ? flat.m2 + ' m²' : '', euro(flat.price)]
+    var sub = [R.districtName(flat.district), has(flat.rooms) ? flat.rooms + (Number(flat.rooms) === 1 ? ' room' : ' rooms') : '', has(flat.m2) ? flat.m2 + ' m²' : '']
       .filter(Boolean).join(' · ');
     var checked = compareSel.indexOf(flat.id) > -1;
     return '<li class="flat-item">' +
@@ -284,8 +284,8 @@
 
   function inputField(name, label, attrs, required) {
     return '<label class="field" for="f-' + name + '"><span class="label">' + label + (required ? ' *' : '') + '</span>' +
-      '<input id="f-' + name + '" name="' + name + '" ' + attrs + (required ? ' required aria-describedby="e-' + name + '"' : '') + '>' +
-      (required ? '<span class="err" id="e-' + name + '"></span>' : '') + '</label>';
+      '<input id="f-' + name + '" name="' + name + '" ' + attrs + (required ? ' required' : '') + ' aria-describedby="e-' + name + '">' +
+      '<span class="err" id="e-' + name + '"></span></label>';
   }
 
   function renderAdd() {
@@ -361,12 +361,25 @@
     req.forEach(function (n) {
       var v = f[n].value.trim();
       if (v === '') errors[n] = 'Please fill this in.';
-      else if (n !== 'street' && n !== 'floor' && !(Number(v) >= (n === 'deposit' ? 0 : 1))) errors[n] = 'Enter a number above 0.';
+      else if (n === 'deposit' && !(Number(v) >= 0)) errors[n] = 'Enter 0 or more.';
+      else if (n !== 'street' && n !== 'floor' && n !== 'deposit' && !(Number(v) >= 1)) errors[n] = 'Enter a number above 0.';
     });
     if (!errors.floor && !errors.floorsTotal && Number(f.floor.value) > Number(f.floorsTotal.value)) {
       errors.floor = 'Floor can not be higher than the number of floors.';
     }
-    ['district'].concat(req).forEach(function (n) {
+    var optional = ['minLeaseMonths', 'maxPeople', 'utilitiesEst', 'buildYear'];
+    optional.forEach(function (n) {
+      var v = f[n].value.trim();
+      if (v === '') return;
+      var x = Number(v);
+      if (n === 'buildYear') { if (!(x >= 1800 && x <= new Date().getFullYear() + 3)) errors[n] = 'Enter a year like 1985.'; }
+      else if (!(x >= 0)) errors[n] = 'Enter 0 or more.';
+    });
+    if (optional.some(function (n) { return errors[n]; })) {
+      var more = f.querySelector('details.more');
+      if (more) more.open = true;
+    }
+    ['district'].concat(req, optional).forEach(function (n) {
       var el = f[n];
       var msg = document.getElementById('e-' + n);
       if (errors[n]) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
@@ -589,7 +602,7 @@
   /* ---------- [5] compare ---------- */
 
   function renderCompare(ids) {
-    var flats = ids.map(findFlat).filter(Boolean).slice(0, 3);
+    var flats = ids.filter(function (id, i) { return ids.indexOf(id) === i; }).map(findFlat).filter(Boolean).slice(0, 3);
     var head = '<header class="hero">' + topbar({ back: '#home' }) +
       '<p class="hero-label">Side by side</p><h1 class="hero-title" style="font-size:1.6rem;font-weight:800">Compare flats</h1>' +
       '<p class="hero-sub">Best value in each row is highlighted.</p></header>';
@@ -625,7 +638,7 @@
       row('Price check', cols(function (d) { return d.pi.pill; })) +
       row('Match', cols(function (d) { return d.m.pct == null ? '—' : d.m.pct + '%'; }), function (d) { return d.m.pct; }, 'max') +
       row('Contract', cols(function (d) { return countsHtml(d.f); }), function (d) { return d.c.answered ? d.c.red : null; }, 'min') +
-      row('Deposit', cols(function (d) { return euro(d.f.deposit); })) +
+      row('Deposit', cols(function (d) { return euro(d.f.deposit); }), function (d) { return has(d.f.deposit) ? Number(d.f.deposit) : null; }, 'min') +
       row('Heating', cols(function (d) { return esc(d.f.heating) || '—'; })) +
       row('Biggest red flag', cols(function (d) { var b = R.biggestRedFlag(d.f, worries);
         if (!b) return '<span class="muted">None found</span>';
@@ -635,7 +648,7 @@
 
     app.innerHTML = head + '<section class="section"><div class="cmp-wrap" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">' +
       '<table class="cmp-table"><caption class="sr-only">Comparison of ' + flats.length + ' flats</caption><tbody>' + rows + '</tbody></table></div>' +
-      '<p class="small muted" style="margin-top:10px">“Fewest red” only counts flats whose contract was checked.</p>' +
+      '<p class="small muted" style="margin-top:10px">The Contract row only compares flats whose contract was checked (fewest red wins).</p>' +
       '<div style="margin-top:16px"><a class="btn btn-ghost btn-block" href="#home">Back to my flats</a></div></section>';
   }
 

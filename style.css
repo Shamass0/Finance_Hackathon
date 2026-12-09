@@ -211,7 +211,7 @@ details.more[open] summary::after { content: "－"; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .fi-main { flex: 1; min-width: 0; display: block; }
 .fi-title, .fi-sub { display: block; }
-.fi-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fi-title { font-weight: 700; overflow-wrap: anywhere; }
 .fi-sub { font-size: .82rem; color: var(--muted); }
 .fi-signals { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px; margin-top: 5px; align-items: center; }
 .fi-right { text-align: right; flex: none; display: block; align-self: flex-start; padding-top: 2px; }

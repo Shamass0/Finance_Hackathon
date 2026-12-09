@@ -148,8 +148,8 @@
 
   function overall(flat) {
     var c = counts(flat);
+    if (c.red > 0) return 'red'; // one "No" is already a red flag, even before the check is finished
     if (c.answered < c.total) return 'none';
-    if (c.red > 0) return 'red';
     if (c.yellow > 0) return 'yellow';
     return 'green';
   }
