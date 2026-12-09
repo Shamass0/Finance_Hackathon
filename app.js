@@ -166,7 +166,8 @@
 
   // outside link only: no crime data is fetched, scored or shown
   function safetyLink() {
-    return '<a class="safety-link" href="https://maps.ird.lt/" target="_blank" rel="noopener">' +
+    // the bare maps.ird.lt address returns 403; this is IRD's public gallery of crime maps
+    return '<a class="safety-link" href="https://maps.ird.lt/arcgis/apps/MinimalGallery/index.html?appid=69b89da3ffab452cbb7338db9437db8d" target="_blank" rel="noopener">' +
       '<span aria-hidden="true">🛡️</span> Check district safety <span aria-hidden="true">↗</span>' +
       '<span class="sr-only"> (opens in a new tab)</span></a>';
   }
@@ -640,7 +641,7 @@
       '<div class="ph-media img-reveal" aria-hidden="true">' + mediaHtml(flat) + '</div>' +
       '<div class="wrap ph-inner">' + topbar({ back: '#home' }) +
       '<div class="ph-title"><p class="eyebrow">' + esc(placeLine(flat)) + (flat.isExample ? ' · example flat' : '') + '</p>' +
-      safetyLink() + '<p class="safety-help">Official police crime map (IRD). Look up the district (seniūnija) yourself.</p>' +
+      safetyLink() + '<p class="safety-help">Official police crime maps (IRD). Pick a map and look up the district (seniūnija) yourself.</p>' +
       '<h1 class="display reveal">' + esc(flatTitle(flat)) + '</h1>' +
       '<p class="ph-price reveal" style="--d:120ms">' + euro(flat.price) + ' <small>/ month</small></p></div></div></header>' +
 

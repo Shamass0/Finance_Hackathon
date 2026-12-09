@@ -335,16 +335,17 @@ details.more[open] summary::after { content: "−"; }
 .ph-title .display { color: #fff; }
 /* district safety: plain outside link, no ratings */
 .safety-link {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px;
-  font-size: .95rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; color: var(--fg);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 22px;
+  font-size: 1.08rem; font-weight: 700; text-decoration: none; color: var(--fg);
+  border: 2px solid currentColor; border-radius: 999px;
 }
-.safety-link:hover { text-decoration-thickness: 2px; }
-.safety-help { font-size: .82rem; color: var(--muted); margin-top: -4px; }
-.ph-title .safety-link { margin-top: 6px; padding: 0 14px; border-radius: 999px; color: #fff;
-  background: rgba(0, 0, 0, .6); border: 1px solid rgba(255, 255, 255, .45); text-decoration: none; }
-.ph-title .safety-link:hover { background: rgba(0, 0, 0, .8); }
-.ph-title .safety-help { color: #e4e2de; margin: 6px 0 4px; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
-.cmp-table .safety-link { display: inline-block; padding: 11px 0; line-height: 1.3; font-size: .88rem; }
+.safety-link:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.safety-help { font-size: .9rem; color: var(--muted); margin-top: 6px; }
+.ph-title .safety-link { margin-top: 14px; width: 100%; max-width: 360px; color: #111; background: #fff; border-color: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+.ph-title .safety-link:hover { background: #e9e7e3; }
+.ph-title .safety-help { color: #f1efeb; margin: 8px 0 4px; font-size: .92rem; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+.cmp-table .safety-link { display: inline-flex; min-height: 48px; padding: 0 14px; font-size: .95rem; line-height: 1.2; margin: 4px 0; }
 .ph-price { font-size: clamp(2.2rem, 10vw, 3.6rem); font-weight: 400; letter-spacing: -.05em; margin-top: 14px; line-height: 1; }
 .ph-price small { font-size: 1rem; letter-spacing: 0; color: #d6d3ce; }
 
