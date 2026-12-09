@@ -423,6 +423,359 @@
     return lines.join('\n');
   }
 
+  // ---------- listing text parser (aruodas.lt / skelbiu.lt paste) ----------
+  // Pure text parsing in the browser: no network, no AI. Only fills a field when confident.
+  var PARSE_TOTAL = 21;
+
+  // Lowercase + strip diacritics, keeping the string length (so indexes map back to the original).
+  function fold(s) {
+    var out = '';
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      var d = c;
+      try { d = c.normalize ? c.normalize('NFD').charAt(0) : c; } catch (e) { d = c; }
+      var l = d.toLowerCase();
+      out += l.length === 1 ? l : d;
+    }
+    return out;
+  }
+  function fwords(s) { return fold(s).replace(/[^a-z0-9]+/g, ' ').trim(); }
+
+  // A money/area number: "1 200", "1,200", "1.200", "73,5", "890".
+  var NUM_RE = /(\d{1,3}(?:[   '.,]\d{3})+(?!\d)|\d+)(?:[.,](\d{1,2}))?(?!\d)/;
+  function toNum(m) {
+    var whole = m[1].replace(/[^\d]/g, '');
+    return parseFloat(whole + (m[2] ? '.' + m[2] : ''));
+  }
+  function firstNum(s) {
+    var m = NUM_RE.exec(s || '');
+    return m ? toNum(m) : null;
+  }
+  function firstInt(s) {
+    var m = /-?\d+/.exec(s || '');
+    return m ? parseInt(m[0], 10) : null;
+  }
+
+  var LT_MONTHS = ['saus', 'vasar', 'kov', 'baland', 'geguz', 'birzel', 'liep', 'rugpj', 'rugs', 'spal', 'lapkr', 'gruod'];
+  var EN_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  function monthIdx(word) {
+    var i;
+    for (i = 0; i < LT_MONTHS.length; i++) if (word.indexOf(LT_MONTHS[i]) === 0) return i;
+    for (i = 0; i < EN_MONTHS.length; i++) if (word.indexOf(EN_MONTHS[i]) === 0) return i;
+    return -1;
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function mkDate(y, m, d) {
+    y = +y; m = +m; d = +d;
+    if (!(y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCMonth() !== m - 1) return null;
+    return y + '-' + pad2(m) + '-' + pad2(d);
+  }
+  function parseDate(n) { // n = folded text
+    var m;
+    if ((m = /(\d{4})[-.\/ ](\d{1,2})[-.\/ ](\d{1,2})(?!\d)/.exec(n))) return mkDate(m[1], m[2], m[3]);
+    if ((m = /(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/.exec(n))) return mkDate(m[3], m[2], m[1]);
+    if ((m = /(\d{4})\s*(?:m\.?)?\s*([a-z]{3,})\s*(\d{1,2})/.exec(n)) && monthIdx(m[2]) >= 0) return mkDate(m[1], monthIdx(m[2]) + 1, m[3]);
+    if ((m = /(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,})\.?,?\s+(\d{4})/.exec(n)) && monthIdx(m[2]) >= 0) return mkDate(m[3], monthIdx(m[2]) + 1, m[1]);
+    if ((m = /([a-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/.exec(n)) && monthIdx(m[1]) >= 0) return mkDate(m[3], monthIdx(m[1]) + 1, m[2]);
+    return null;
+  }
+
+  function parseListing(text) {
+    var fields = {};
+    try {
+      parseInto(typeof text === 'string' ? text : str(text), fields);
+    } catch (e) { /* never throw: return what we have */ }
+    var found = Object.keys(fields);
+    return { fields: fields, found: found, total: PARSE_TOTAL };
+  }
+
+  function parseInto(raw, F) {
+    if (!raw) return;
+    if (raw.length > 50000) raw = raw.slice(0, 50000);
+    raw = raw.replace(/\r\n?/g, '\n').replace(/[   \t]/g, ' ');
+    var lines = raw.split('\n').map(function (l) { return l.replace(/ {2,}/g, ' ').trim(); })
+      .filter(function (l) { return l.length > 0; });
+    if (!lines.length) return;
+    var folded = lines.map(fold);
+    var all = folded.join('\n');
+    var allSp = folded.join(' ');
+    var nowY = new Date().getFullYear();
+
+    function set(k, v, lo, hi) {
+      if (v === null || v === undefined || v === '' || F[k] !== undefined) return;
+      if (typeof v === 'number') {
+        if (!isFinite(v)) return;
+        if (lo !== undefined && v < lo) return;
+        if (hi !== undefined && v > hi) return;
+      }
+      F[k] = v;
+    }
+    // Value after a label: rest of the same line, or the next line if the rest is empty.
+    function after(re) {
+      for (var i = 0; i < folded.length; i++) {
+        var m = re.exec(folded[i]);
+        if (!m) continue;
+        var start = m.index + m[0].length;
+        var n = folded[i].slice(start), o = lines[i].slice(start);
+        var lead = /^[\s:=\-–—|]*/.exec(n)[0].length;
+        n = n.slice(lead); o = o.slice(lead);
+        if (!n && i + 1 < folded.length) { n = folded[i + 1]; o = lines[i + 1]; }
+        if (n) return { n: n.slice(0, 80), o: o.slice(0, 80) };
+      }
+      return null;
+    }
+    var B = '(?:^|[\\s,;|•·(])'; // label boundary
+    function L(src) { return new RegExp(B + src + '(?=\\s*[:=]|\\s*$|\\s+\\d|\\s*€)'); }
+    function yesNo(n, allowDepends) {
+      n = n.slice(0, 40);
+      if (allowDepends && /priklauso|susitar|depend|by agreement|on request|discuss|aptar/.test(n)) return 'depends';
+      if (/negalima|draudz|neleid|^ne\b|^no\b|not allowed|forbidden|^nera|nedeklar/.test(n)) return 'no';
+      if (/galima|leidz|^taip|^yes|allowed|^gali|^yra|deklaruoti galima/.test(n)) return 'yes';
+      return null;
+    }
+    var v, m;
+
+    // --- type ---
+    if (/kambario nuoma|nuomojamas kambarys|kambarys nuomai|\bco-?living\b|room for rent|room rent|bendrabut/.test(allSp)) set('type', 'coliving');
+    else if (/\bbuto nuoma|\bbutas nuomai|\bnuomojamas butas|\bapartment|\bflat for rent|\bbutai\b|\bbutas\b/.test(allSp)) set('type', 'flat');
+    else if (/\bnamo nuoma|\bnamas nuomai|\bnuomojamas namas|\bhouse for rent|\bkotedz|\bsodyb|\bnamas\b/.test(allSp)) set('type', 'house');
+    else if (/\bkambarys\b|\broom\b/.test(allSp)) set('type', 'coliving');
+
+    // --- price ---
+    var priceRe = /(\d[\d \.,']*)\s*(?:€|eur\b|eur\.)\s*(?:\/|per|i)\s*(?:men|mon|mo\b)/g;
+    while (F.price === undefined && (m = priceRe.exec(all))) {
+      // skip "Komunaliniai mokesčiai: ~60 €/mėn." and similar
+      if (/(?:mokesc|komunal|utilit|bills|sildym|heating)[^\n]{0,30}$/.test(all.slice(Math.max(0, m.index - 40), m.index))) continue;
+      set('price', firstNum(m[1]), 50, 10000);
+    }
+    if (F.price === undefined && (v = after(L('(?:nuomos\\s+)?(?:kaina|price|rent)')))) {
+      if (!/^[^\n]{0,15}\/\s*(?:m2|m²|kv)/.test(v.n)) set('price', firstNum(v.n), 50, 10000);
+    }
+    if (F.price === undefined && (m = /(?:€|eur)\s*(\d[\d \.,']*)\s*(?:\/|per)\s*(?:men|mon|mo\b)/.exec(all))) set('price', firstNum(m[1]), 50, 10000);
+
+    // --- deposit ---
+    if ((m = /(\d[\d \.,']*)\s*(?:€|eur)\.?\s*(?:uzstat|deposit)/.exec(all))) set('deposit', firstNum(m[1]), 0, 30000);
+    if (F.deposit === undefined && (v = after(new RegExp(B + '(?:uzstatas|uzstato suma|deposit|depozitas)')))) {
+      if (/^(?:nera|nereikia|be uzstato|none|no\b)/.test(v.n)) set('deposit', 0);
+      else if ((m = /^(\d+)\s*(?:men|mon)/.exec(v.n)) && F.price !== undefined) set('deposit', +m[1] * F.price, 0, 30000);
+      else set('deposit', firstNum(v.n), 0, 30000);
+    }
+    if (F.deposit === undefined && /be uzstato|no deposit|uzstato nereikia/.test(allSp)) set('deposit', 0);
+
+    // --- area ---
+    if ((v = after(L('(?:bendras\\s+)?(?:plotas|area|size)')))) set('m2', firstNum(v.n), 8, 1000);
+    if (F.m2 === undefined && (m = /(\d+(?:[.,]\d{1,2})?)\s*(?:m²|m2\b|kv\.?\s*m|sq\.?\s*m)/.exec(all))) set('m2', firstNum(m[1]), 8, 1000);
+
+    // --- rooms ---
+    if ((v = after(L('(?:kambariu\\s*(?:sk\\.?|skaicius)|kambariai|rooms|number of rooms)')))) set('rooms', firstInt(v.n), 1, 20);
+    if (F.rooms === undefined && (m = /(?:^|[^\d])(\d{1,2})\s*(?:-?\s*)(?:kambar|k\. butas|rooms?\b|room flat)/.exec(all))) set('rooms', +m[1], 1, 20);
+
+    // --- floor / floors total ---
+    if ((m = /(-?\d{1,2})\s*(?:-?as|-?ame)?\s*aukst\w*\s*(?:is|\/)\s*(\d{1,2})/.exec(all)) ||
+        (m = /(?:aukstas|floor)\s*:?\s*(-?\d{1,2})\s*(?:\/|is|of)\s*(\d{1,2})/.exec(all)) ||
+        (m = /(-?\d{1,2})\s*(?:\/|of)\s*(\d{1,2})\s*(?:aukst|floor)/.exec(all))) {
+      if (+m[1] <= +m[2]) { set('floor', +m[1], -2, 60); set('floorsTotal', +m[2], 1, 60); }
+    }
+    if (F.floorsTotal === undefined && (v = after(L('(?:aukstu\\s*(?:sk\\.?|skaicius)|floors total|number of floors|total floors|floors)')))) set('floorsTotal', firstInt(v.n), 1, 60);
+    if (F.floor === undefined && (v = after(L('(?:aukstas|floor)')))) set('floor', firstInt(v.n), -2, 60);
+    if (F.floor !== undefined && F.floorsTotal !== undefined && F.floor > F.floorsTotal) { delete F.floor; delete F.floorsTotal; }
+
+    // --- available from ---
+    if ((v = after(new RegExp(B + '(?:laisvas nuo|laisvas|available from|available|isikelimas|galima isikelti(?: nuo)?)')))) set('availableFrom', parseDate(v.n));
+
+    // --- lease length ---
+    if ((v = after(new RegExp(B + '(?:nuomos trukme|minimali nuomos trukme|min\\.? nuomos (?:laikotarpis|trukme)|nuomos laikotarpis|lease term|minimum lease|min\\.? lease|lease)')))) {
+      if ((m = /(\d{1,2})\s*(?:men|mon)/.exec(v.n))) set('minLeaseMonths', +m[1], 1, 120);
+      else if ((m = /(\d{1,2})\s*(?:metu|metai|metams|m\.|year)/.exec(v.n))) set('minLeaseMonths', 12 * m[1], 1, 120);
+    }
+    if (F.minLeaseMonths === undefined && (m = /(?:ne trumpiau nei|nuo|min\.?|minimum)\s*(\d{1,2})\s*(?:men|mon)/.exec(allSp))) set('minLeaseMonths', +m[1], 1, 120);
+
+    // --- max people ---
+    if ((v = after(new RegExp(B + '(?:gali gyventi|maks\\.? gyventoju|gyventoju sk\\w*|max\\.? (?:people|tenants|occupants)|max people)')))) set('maxPeople', firstInt(v.n), 1, 30);
+    if (F.maxPeople === undefined && (m = /iki\s*(\d{1,2})\s*asm/.exec(all))) set('maxPeople', +m[1], 1, 30);
+
+    // --- pets ---
+    if ((v = after(new RegExp(B + '(?:gyvunai|naminiai gyvunai|augintiniai|pets|pets allowed)')))) set('pets', yesNo(v.n, true));
+    if (F.pets === undefined) {
+      if (/be gyvunu|gyvunai negalimi|gyvunu negalima|no pets/.test(allSp)) set('pets', 'no');
+      else if (/su gyvunais galima|gyvunai galimi|pets allowed|pet friendly/.test(allSp)) set('pets', 'yes');
+    }
+
+    // --- declaration ---
+    if ((v = after(new RegExp(B + '(?:gyvenamosios vietos deklaravimas|deklaravimas|deklaracija|galimybe deklaruotis|address declaration|declaration)')))) set('declaration', yesNo(v.n, false));
+    if (F.declaration === undefined) {
+      if (/(?:deklaruotis|deklaruoti|deklaravimas)\s*(?:yra\s*)?negalima|be deklaravimo|deklaruotis negalima/.test(allSp)) set('declaration', 'no');
+      else if (/galima deklaruoti|galima deklaruotis|deklaravimas galimas|galimybe deklaruotis/.test(allSp)) set('declaration', 'yes');
+    }
+
+    // --- build year ---
+    if ((v = after(new RegExp(B + '(?:statybos metai|pastatymo metai|year built|build year|built in|built)')))) {
+      if ((m = /(1[89]\d\d|20\d\d)/.exec(v.n))) set('buildYear', +m[1], 1800, nowY + 3);
+    }
+    if (F.buildYear === undefined && (m = /(1[89]\d\d|20\d\d)\s*m\.?\s*(?:statyb|pastat|renov)/.exec(allSp))) set('buildYear', +m[1], 1800, nowY + 3);
+
+    // --- building type ---
+    var BT = DATA.buildingTypes;
+    function btOf(n) {
+      n = n.slice(0, 40);
+      if (/murin|brick/.test(n)) return BT[0];
+      if (/blokin|block|panel|plokst/.test(n)) return BT[1];
+      if (/monolit/.test(n)) return BT[2];
+      if (/medin|rastin|wood|timber/.test(n)) return BT[3];
+      if (/karkasin|frame|kita|other/.test(n)) return BT[4];
+      return null;
+    }
+    if ((v = after(new RegExp(B + '(?:pastato tipas|namo tipas|building type|construction type|statybos tipas)')))) set('buildingType', btOf(v.n));
+    if (F.buildingType === undefined && (m = /\b(murinis|murinio|muriniame|blokinis|blokinio|blokiniame|monolitinis|monolitinio|monolitiniame|medinis|medinio|mediniame|brick|panel|monolithic|wooden)\b/.exec(allSp))) set('buildingType', btOf(m[1]));
+
+    // --- heating ---
+    var HT = DATA.heatingTypes;
+    function htOf(n) {
+      n = n.slice(0, 60);
+      var opts = [
+        [/centrin|central|district/, HT[0]],
+        [/dujin|dujos|\bgas\b/, HT[1]],
+        [/elektr|electric/, HT[2]],
+        [/geoterm|silumos siurb|siluminis siurb|heat pump|oras[- ]vanduo|oras[- ]oras|geotherm/, HT[3]],
+        [/kietu kuru|krosn|zidin|kita|other|granul|malk|solid fuel/, HT[4]]
+      ];
+      var best = null, bestAt = 1e9;
+      opts.forEach(function (o) { var x = o[0].exec(n); if (x && x.index < bestAt) { bestAt = x.index; best = o[1]; } });
+      return best;
+    }
+    if ((v = after(new RegExp(B + '(?:sildymas|sildymo tipas|sildymo budas|heating|heating type)')))) set('heating', htOf(v.n));
+    if (F.heating === undefined && (m = /(centrinis|dujinis|elektrinis|geoterminis)\s+sildymas|sildymas\s*[-–]?\s*(centrinis|dujinis|elektra|geoterminis)/.exec(allSp))) set('heating', htOf(m[1] || m[2]));
+
+    // --- utilities ---
+    if ((v = after(new RegExp(B + '(?:komunaliniai mokesciai|komunaliniai|mokesciai|utilities|bills)')))) {
+      if (!/^(?:iskaiciuot|included|i kaina|ieina)/.test(v.n)) set('utilitiesEst', firstNum(v.n), 0, 2000);
+    }
+    if (F.utilitiesEst === undefined && (m = /(?:mokesciai|komunaliniai|utilities)[^\n\d]{0,25}(\d[\d.,]*)\s*(?:€|eur)/.exec(all))) set('utilitiesEst', firstNum(m[1]), 0, 2000);
+    if (F.utilitiesEst === undefined && (m = /(?:~|apie|iki)?\s*(\d[\d.,]*)\s*(?:€|eur)\.?\s*(?:\+\s*)?(?:komunalin|mokesc|utilities)/.exec(all))) set('utilitiesEst', firstNum(m[1]), 0, 2000);
+
+    // --- agency fee ---
+    if ((v = after(new RegExp(B + '(?:tarpininkavimo mokestis|tarpininkavimo|agenturos mokestis|agenturos|agency fee|brokerage fee|komisinis mokestis)')))) {
+      if (/^(?:nera|netaikomas|be |0\b|none|no\b)/.test(v.n)) set('agencyFee', 0);
+      else if ((m = /(\d{1,3})\s*%/.exec(v.n)) && F.price !== undefined) set('agencyFee', Math.round(F.price * m[1] / 100), 0, 30000);
+      else if ((m = /^(\d)\s*(?:men|mon)/.exec(v.n)) && F.price !== undefined) set('agencyFee', +m[1] * F.price, 0, 30000);
+      else set('agencyFee', firstNum(v.n), 0, 30000);
+    }
+    if (F.agencyFee === undefined && /be tarpininku|be tarpininkavimo|no agency fee|tiesiogiai is savininko/.test(allSp)) set('agencyFee', 0);
+
+    // --- city / district / street ---
+    parsePlace(lines, folded, allSp, F);
+  }
+
+  var CITY_FORMS = {
+    vilnius: ['vilnius', 'vilniaus', 'vilniuje'],
+    kaunas: ['kaunas', 'kauno', 'kaune'],
+    klaipeda: ['klaipeda', 'klaipedos', 'klaipedoje'],
+    siauliai: ['siauliai', 'siauliu', 'siauliuose'],
+    panevezys: ['panevezys', 'panevezio', 'panevezyje'],
+    marijampole: ['marijampole', 'marijampoles', 'marijampoleje'],
+    palanga: ['palanga', 'palangos', 'palangoje']
+  };
+  var STREET_RE = /(?:\bg\.|\bgatve|\bgatv\.|\bpr\.|\bprospektas|\bal\.|\baleja|\bpl\.|\bplentas|\bskg\.|\bskersgatvis|\btak\.|\btakas|\bstreet\b|\bstr\.|\bave\b)/;
+  function cleanPart(p) { return fwords(p).replace(/\b(?:m|miestas|sav|savivaldybe|r|raj|rajonas|mkr|mikrorajonas|sen|seniunija)\b/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+  function parsePlace(lines, folded, allSp, F) {
+    var cityId = null, distId = null, street = null, i, j;
+    function cityOfPart(p) {
+      var w = cleanPart(p);
+      for (var id in CITY_FORMS) if (CITY_FORMS[id].indexOf(w) >= 0) return id;
+      return null;
+    }
+    function distOfPart(p, cId) {
+      var w = cleanPart(p);
+      var ds = DATA.districts.filter(function (d) { return d.city === cId; });
+      for (var k = 0; k < ds.length; k++) if (fwords(ds[k].name) === w) return ds[k].id;
+      return null;
+    }
+    // 1) Title-like line "Vilnius, Jeruzalė, Maumedžių g." (comma or / separated parts).
+    for (i = 0; i < lines.length && !cityId; i++) {
+      var parts = lines[i].split(/\s*[,\/|·•]\s*|\s+[-–]\s+/);
+      if (parts.length < 2 || lines[i].length > 200) continue;
+      for (j = 0; j < parts.length; j++) {
+        var c = cityOfPart(parts[j]);
+        if (!c) continue;
+        cityId = c;
+        for (var k = 0; k < parts.length; k++) {
+          if (k === j) continue;
+          if (!distId) distId = distOfPart(parts[k], c);
+          if (!street && STREET_RE.test(fold(parts[k])) && parts[k].length <= 60) street = parts[k].trim();
+        }
+        break;
+      }
+    }
+    // 2) Label "Miestas: Kaunas" / "Mikrorajonas: Šilainiai" / "Gatvė: ..."
+    function labelled(re) {
+      for (var q = 0; q < folded.length; q++) {
+        var mm = re.exec(folded[q]);
+        if (!mm) continue;
+        var st = mm.index + mm[0].length;
+        var o = lines[q].slice(st).replace(/^[\s:=\-–]*/, '');
+        if (!o && q + 1 < lines.length) o = lines[q + 1];
+        if (o) return o.slice(0, 60);
+      }
+      return null;
+    }
+    var lv;
+    if (!cityId && (lv = labelled(/(?:^|\s)(?:miestas|savivaldybe|city|vietove|location)(?=\s*:|\s*$)/))) {
+      lv.split(/\s*[,\/]\s*/).forEach(function (p) { if (!cityId) cityId = cityOfPart(p); });
+    }
+    // 3) Bare city mention anywhere (first city found by earliest position).
+    if (!cityId) {
+      var best = 1e9;
+      for (var id in CITY_FORMS) {
+        CITY_FORMS[id].forEach(function (form) {
+          var mm = new RegExp('(?:^|[^a-z])' + form + '(?![a-z])').exec(allSp);
+          // skip "Kauno g." style street names
+          if (mm && !/^\s*(?:g\.|gatv|pl\.|pr\.)/.test(allSp.slice(mm.index + mm[0].length)) && mm.index < best) { best = mm.index; cityId = id; }
+        });
+      }
+    }
+    if (!distId && (lv = labelled(/(?:^|\s)(?:mikrorajonas|rajonas|seniunija|district|neighbourhood|neighborhood)(?=\s*:|\s*$)/))) {
+      if (cityId) distId = distOfPart(lv.split(/\s*,\s*/)[0], cityId);
+      else lv.split(/\s*,\s*/).forEach(function (p) { if (!distId) distId = uniqueDistrict(cleanPart(p)); });
+    }
+    // 4) District name anywhere in the text (within the known city, or unique across all cities).
+    if (!distId) {
+      var pool = cityId ? DATA.districts.filter(function (d) { return d.city === cityId; }) : DATA.districts;
+      var bestAt = 1e9;
+      pool.forEach(function (d) {
+        var nm = fwords(d.name);
+        if (!cityId && !uniqueDistrict(nm)) return;
+        var mm = new RegExp('(?:^|[^a-z])' + nm + '(?![a-z])').exec(allSp);
+        if (mm && !/^\s*(?:g\.|gatv|pl\.|pr\.)/.test(allSp.slice(mm.index + mm[0].length)) && mm.index < bestAt) { bestAt = mm.index; distId = d.id; }
+      });
+    }
+    if (!cityId && distId) cityId = cityOfDistrict(distId);
+    if (distId && cityOfDistrict(distId) !== cityId) distId = null;
+    // 5) Street: labelled, or "Xxx g. 12" anywhere.
+    if (!street && (lv = labelled(/(?:^|\s)(?:gatve|adresas|address|street)(?=\s*:|\s*$)/))) street = lv.split(/\s*,\s*/)[0].trim();
+    if (!street) {
+      var sm = /([A-ZĄČĘĖĮŠŲŪŽ][A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž\-]+(?:\s+[A-ZĄČĘĖĮŠŲŪŽ][A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž\-]+)?\s+(?:g\.|gatvė|pr\.|al\.|pl\.|skg\.|tak\.)(?:\s*\d+[A-Za-z]?(?:-\d+)?)?)/.exec(lines.join('\n'));
+      if (sm) street = sm[1];
+    }
+    if (street) {
+      street = street.replace(/\s+/g, ' ').replace(/[,;\s]+$/, '');
+      if (!/\d/.test(street)) {
+        var hn = labelled(/(?:^|\s)(?:namo numeris|namo nr\.?|house number|house no\.?)(?=\s*:|\s*$)/);
+        var hm = hn && /^\s*(\d{1,4}[a-z]?)\b/i.exec(hn);
+        if (hm) street += ' ' + hm[1];
+      }
+    }
+    if (cityId) F.city = cityId;
+    if (distId) F.district = distId;
+    if (street && street.length >= 3 && street.length <= 80) F.street = street;
+  }
+  function uniqueDistrict(foldedName) {
+    var hits = DATA.districts.filter(function (d) { return fwords(d.name) === foldedName; });
+    return hits.length === 1 ? hits[0].id : null;
+  }
+
   window.RRF = {
     loadState: loadState,
     saveState: saveState,
@@ -440,6 +793,7 @@
     priceVerdict: priceVerdict,
     money: money,
     match: match,
-    summaryText: summaryText
+    summaryText: summaryText,
+    parseListing: parseListing
   };
 })();
