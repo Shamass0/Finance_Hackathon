@@ -48,6 +48,21 @@
     return out;
   }
 
+  // Problems the landlord agreed to fix in writing: { problemId: true }.
+  var LISTING_IDS = ['deposit', 'declaration', 'heating', 'utilities', 'lease'];
+  function cleanAgreed(a) {
+    var out = {};
+    if (!a || typeof a !== 'object' || Array.isArray(a)) return out;
+    Object.keys(a).forEach(function (k) {
+      if (a[k] !== true) return;
+      var ok = Q.some(function (q) { return q.id === k; }) ||
+        (k.indexOf('listing-') === 0 && LISTING_IDS.indexOf(k.slice(8)) >= 0);
+      if (ok) out[k] = true;
+    });
+    return out;
+  }
+  function isAgreed(flat, id) { return !!(flat && flat.agreed && flat.agreed[id] === true); }
+
   function cleanFlat(f) {
     if (!f || typeof f !== 'object') return null;
     var flat = {
@@ -74,7 +89,8 @@
       utilitiesEst: num(f.utilitiesEst),
       agencyFee: nonNeg(num(f.agencyFee)),
       type: oneOf(f.type, TYPES, 'flat'),
-      answers: cleanAnswers(f.answers)
+      answers: cleanAnswers(f.answers),
+      agreed: cleanAgreed(f.agreed)
     };
     if (f.isExample) flat.isExample = true;
     return flat;
@@ -156,11 +172,12 @@
   }
 
   // ---------- contract check ----------
+  // An item the landlord agreed to fix in writing counts as green.
   function counts(flat) {
     var c = { green: 0, yellow: 0, red: 0, answered: 0, total: Q.length };
     var a = (flat && flat.answers) || {};
     Q.forEach(function (q) {
-      if (a[q.id] === 'yes') c.green++;
+      if (a[q.id] === 'yes' || (ANS.indexOf(a[q.id]) >= 0 && isAgreed(flat, q.id))) c.green++;
       else if (a[q.id] === 'unsure') c.yellow++;
       else if (a[q.id] === 'no') c.red++;
       else return;
@@ -169,12 +186,27 @@
     return c;
   }
 
+  // Uses open (not agreed) contract AND listing items.
   function overall(flat) {
     var c = counts(flat);
-    if (c.red > 0) return 'red'; // one "No" is already a red flag, even before the check is finished
+    var open = problems(flat, []);
+    var anyRed = open.some(function (p) { return p.level === 'red'; });
+    if (anyRed) return 'red'; // one red flag is enough, even before the check is finished
     if (c.answered < c.total) return 'none';
-    if (c.yellow > 0) return 'yellow';
+    if (open.length) return 'yellow';
     return 'green';
+  }
+
+  var VERDICTS = {
+    red: { emoji: '🔴', title: 'Do not sign yet', text: 'Get these red flags fixed in writing first.' },
+    yellow: { emoji: '🟡', title: 'Ask these first', text: 'Some things are unclear. Ask before you sign.' },
+    green: { emoji: '🟢', title: 'OK to sign', text: 'No open red flags. Everything checked or fixed in writing.' },
+    none: { emoji: '⚪', title: 'Not checked yet', text: 'Answer the contract questions to get a result.' }
+  };
+  function verdict(flat) {
+    var o = overall(flat);
+    var v = VERDICTS[o];
+    return { level: o, emoji: v.emoji, title: v.title, text: v.text };
   }
 
   // ---------- listing flags ----------
@@ -223,7 +255,15 @@
   }
 
   // ---------- problems ----------
+  // Open problems (agreed ones left out). fixedItems() lists the agreed ones.
   function problems(flat, worries) {
+    return allProblems(flat, worries).filter(function (p) { return !p.fixed; });
+  }
+  function fixedItems(flat, worries) {
+    return allProblems(flat, worries).filter(function (p) { return p.fixed; });
+  }
+
+  function allProblems(flat, worries) {
     var list = [];
     var a = (flat && flat.answers) || {};
     Q.forEach(function (q, i) {
@@ -258,7 +298,7 @@
       if (x.source !== y.source) return x.source === 'contract' ? -1 : 1;
       return x._order - y._order;
     });
-    list.forEach(function (p) { delete p._order; });
+    list.forEach(function (p) { delete p._order; p.fixed = isAgreed(flat, p.id); });
     return list;
   }
 
@@ -419,6 +459,8 @@
     var m = match(flat, prefs);
     if (m.pct !== null) lines.push('Match with my preferences: ' + m.pct + '%');
     var c = counts(flat);
+    var vd = verdict(flat);
+    lines.push('Verdict: ' + vd.emoji + ' ' + vd.title);
     lines.push('Contract check: ' + c.green + ' green, ' + c.yellow + ' yellow, ' + c.red + ' red (' + c.answered + '/' + c.total + ' answered)');
     var pv = priceVerdict(flat);
     if (pv.verdict !== 'unknown') {
@@ -827,6 +869,9 @@
     districtsOf: districtsOf,
     counts: counts,
     overall: overall,
+    verdict: verdict,
+    isAgreed: isAgreed,
+    fixedItems: fixedItems,
     listingFlags: listingFlags,
     problems: problems,
     askList: askList,

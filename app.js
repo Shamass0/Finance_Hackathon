@@ -870,14 +870,11 @@
 
   function resultPanel(flat) {
     var c = R.counts(flat);
-    var overall = R.overall(flat);
-    var words = {
-      green: ['🟢', 'Looks OK', 'No big red flags found in the contract.'],
-      yellow: ['🟡', 'Be careful', 'Some things are unclear. Ask before you sign.'],
-      red: ['🔴', 'Red flags', 'Do not sign until these are fixed in writing.'],
-      none: ['⚪', 'Not checked yet', 'Answer the contract questions to get a result.']
-    }[overall] || ['⚪', 'Not checked yet', ''];
+    var vd = R.verdict(flat);
+    var overall = vd.level;
+    var words = [vd.emoji, vd.title, vd.text];
     var problems = R.problems(flat, worries());
+    var fixed = R.fixedItems(flat, worries());
     var incomplete = c.answered < c.total
       ? '<div class="notice"><span>You answered ' + c.answered + ' of ' + c.total + ' contract questions. Finish the check for a full result.</span>' +
         '<button type="button" class="btn-solid" data-goto-tab="check">Finish the contract check</button></div>'
@@ -897,6 +894,17 @@
           '<div class="ask-box" id="' + boxId + '" hidden><p class="q">“' + esc(p.ask) + '”</p>' +
           '<div class="copy-row"><button type="button" class="btn-outline" data-copy-one="' + i + '">Copy question</button>' +
           '<span class="copy-msg" id="' + boxId + '-msg" aria-live="polite"></span></div></div>' : '') +
+        '<button type="button" class="btn-outline agree-btn" data-agree="' + esc(p.id) + '" aria-pressed="false">' +
+          '<span aria-hidden="true">✓</span> Landlord agreed in writing</button>' +
+        '</div>';
+    }).join('');
+    var fixedList = fixed.map(function (p) {
+      return '<div class="card problem green fixed">' +
+        '<span class="lvl green">🟢 Fixed in writing</span>' +
+        '<h3>' + esc(p.title) + '</h3>' +
+        '<p class="why">The landlord agreed to this in writing. Keep that message or the signed change.</p>' +
+        '<button type="button" class="btn-outline agree-btn" data-agree="' + esc(p.id) + '" aria-pressed="true">' +
+          'Undo<span class="sr-only">: landlord agreed in writing</span></button>' +
         '</div>';
     }).join('');
     return '<div aria-live="polite">' +
@@ -907,6 +915,7 @@
       (problems.length ? '<h2 class="result-h">What to look at (' + problems.length + ')</h2>' +
         (worries().length ? '<p class="small muted sort-note">Sorted by your biggest worries first</p>' : '') + list
         : (c.answered ? '<p class="muted" style="margin-top:16px">Nothing to flag so far.</p>' : '')) +
+      (fixed.length ? '<h2 class="result-h">Fixed in writing (' + fixed.length + ')</h2>' + fixedList : '') +
       '</div>';
   }
 
@@ -1026,6 +1035,7 @@
       return;
     }
     if (t.dataset.answer && flat) { answer(flat, t.dataset.answer, t.dataset.val); return; }
+    if (t.dataset.agree && flat) { toggleAgreed(flat, t.dataset.agree); return; }
     if (t.dataset.askToggle) {
       var box = document.getElementById(t.dataset.askToggle);
       var open = t.getAttribute('aria-expanded') !== 'true';
@@ -1088,8 +1098,24 @@
     e.preventDefault();
   });
 
+  function toggleAgreed(flat, id) {
+    flat.agreed = flat.agreed || {};
+    var on = !flat.agreed[id];
+    if (on) flat.agreed[id] = true; else delete flat.agreed[id];
+    if (!save()) { if (on) delete flat.agreed[id]; else flat.agreed[id] = true; return; }
+    renderPanel(flat, 'result');
+    animate();
+    var mc = document.getElementById('moneyCard');
+    if (mc) mc.innerHTML = moneyHtml(flat);
+    var btn = app.querySelector('[data-agree="' + id + '"]');
+    if (btn) { btn.focus({ preventScroll: true }); btn.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); }
+    toast(on ? 'Marked as fixed in writing.' : 'Moved back to the list.');
+  }
+
   function answer(flat, qid, val) {
     flat.answers = flat.answers || {};
+    // a changed answer is a new problem: the old written agreement no longer applies
+    if (flat.answers[qid] !== val && flat.agreed) delete flat.agreed[qid];
     flat.answers[qid] = val;
     save();
     var card = app.querySelector('[data-q="' + qid + '"]');
