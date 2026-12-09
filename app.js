@@ -217,7 +217,7 @@
     var c = R.counts(flat);
     if (!c.answered) return '<span class="not-checked">Contract not checked</span>';
     var partial = c.answered < c.total ? ' <span>(' + c.answered + '/' + c.total + ')</span>' : '';
-    return '<span class="counts"><span class="sr-only">Contract: ' + c.green + ' OK, ' + c.yellow + ' unclear, ' + c.red + ' red flags</span>' +
+    return '<span class="counts"><span class="sr-only">Contract: ' + c.green + ' OK, ' + c.yellow + ' unclear, ' + c.red + (c.red === 1 ? ' red flag' : ' red flags') + '</span>' +
       '<span aria-hidden="true">🟢 ' + c.green + '</span><span aria-hidden="true">🟡 ' + c.yellow + '</span><span aria-hidden="true">🔴 ' + c.red + '</span>' + partial + '</span>';
   }
 
@@ -913,7 +913,7 @@
         : '<p><a href="#prefs">Add your income in Preferences</a></p>';
     } else {
       var em = { green: '🟢', yellow: '🟡', red: '🔴' }[s.level];
-      body = '<p class="income-line">Rent + bills = <b>' + s.pct + '%</b> of your income' +
+      body = '<p class="income-line">' + (s.rentOnly ? 'Rent' : 'Rent + bills') + ' = <b>' + s.pct + '%</b> of your income' +
         (s.rentOnly ? ' <span class="small muted">(rent only, bills not entered)</span>' : '') + '</p>' +
         '<p class="income-lvl ' + s.level + '"><span aria-hidden="true">' + em + '</span>&nbsp;' + esc(s.label) + '</p>';
     }
@@ -1010,7 +1010,7 @@
     return '<div aria-live="polite">' +
       '<div class="card light ' + overall + '"><div class="dot" aria-hidden="true">' + words[0] + '</div>' +
       '<h2>' + words[1] + '</h2><p class="lede">' + words[2] + '</p>' +
-      (c.answered ? '<span class="counts">🟢 ' + c.green + ' OK · 🟡 ' + c.yellow + ' unclear · 🔴 ' + c.red + ' red</span>' : '') +
+      (c.answered ? '<span class="counts">Contract: 🟢 ' + c.green + ' OK · 🟡 ' + c.yellow + ' unclear · 🔴 ' + c.red + ' red</span>' : '') +
       incomplete + '</div>' +
       (problems.length ? '<h2 class="result-h">What to look at (' + problems.length + ')</h2>' +
         (worries().length ? '<p class="small muted sort-note">Sorted by your biggest worries first</p>' : '') + list

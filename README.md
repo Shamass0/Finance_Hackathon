@@ -11,18 +11,20 @@ Students sign their first rental contract without knowing what to check. Then th
 ## How it works
 1. **Preferences:** your worries (deposit, bills, eviction, repairs, fees), city (Vilnius, Kaunas, Klaipėda, Šiauliai, Panevėžys, Marijampolė, Palanga), districts, max rent, size, rooms, flat / house / co-living.
 2. **Dashboard:** all saved flats as cards with photo, 🟢🟡🔴 result, match % and price estimate. Sort them, or tick 2-3 to compare.
-3. **Add a flat:** optional photos plus the details from the listing (price, deposit, m², rooms, floor, heating, build year...).
+3. **Add a flat:** paste the listing text from aruodas.lt or skelbiu.lt and press **Auto-fill**, or type the details yourself. Auto-filled fields are marked "please check". Photos are optional.
 4. **Flat page:**
    - **Contract check:** 8 plain-language Yes / No / Not sure questions.
-   - **Result:** a big traffic light. The things you worry about come first, and each red or yellow item has a "What to ask" button.
-   - **Ask the landlord:** all questions in one list, with a Copy button.
-   - **Money card:** the cash you need to move in, the money at risk from red flags (shown in red) and the real yearly cost. All three are estimates.
+   - **Result:** a big traffic light and a verdict ("Do not sign yet" / "Ask these first" / "OK to sign"). The things you worry about come first. Each red or yellow item has a "What to ask" button and a "✓ Landlord agreed in writing" toggle that turns it green.
+   - **Ask the landlord:** all open questions in one list, with a Copy button.
+   - **At the viewing:** a 10-point checklist for the visit (damp, meters, heating, last winter's bills...).
+   - **Money card:** the cash you need to move in, the money at risk from red flags (shown in red), the real yearly cost, and rent + bills as a share of your income (over 40% is the danger line). All are estimates.
+   - **Tap-to-learn words:** an ⓘ next to words like deposit, notice period and indexation explains them in one sentence.
    - **District safety:** a link to the official police crime map (maps.ird.lt). The app gives no ratings of its own.
 5. **Compare:** 2-3 flats side by side, with the best value in each row highlighted.
 
 **Why it matters:** 27.4% of people in Lithuania renting at market price spend over 40% of their disposable income on housing, rent and utilities included (EU average: 18.5%). Source: [Eurostat, housing cost overburden rate by tenure status (ilc_lvho07c), 2023](https://ec.europa.eu/eurostat/databrowser/view/ilc_lvho07c/default/table?lang=en).
 
-**Quick demo:** open the link, save any preferences, then press **"Try the example flat"**.
+**Quick demo:** open the link and press **"Skip and try the example flat"**. It adds two fake example flats and opens them in Compare.
 
 Other features: light / dark mode; everything is saved in your own browser (no account, no server); works on a phone.
 
@@ -62,7 +64,9 @@ Plain HTML, CSS and JavaScript, with no framework, backend or build step. It is 
 | 10:01-10:10 | **v3:** plain-language questions, "What to ask" button, 7 cities with districts, cinematic theme, light / dark mode |
 | 10:15 | v3 review fixes (hidden sections on fast scroll, old data migration, short red-flag titles) |
 | 10:20 | README; Safari cache fix (versioned file links) |
-| Late morning | Criteria audit; Money card (move-in cash, money at risk, yearly cost); IRD district safety link; worries-first note, Eurobarometer fact, example flat always reachable, fake example address |
+| 10:20-10:45 | Criteria audit; Money card (move-in cash, money at risk, yearly cost); IRD district safety link (fixed a 403 link, bigger button); worries-first note; housing-cost fact (Eurostat); example flat always reachable; fake example address |
+| 10:50-11:01 | Paste-the-listing auto-fill; review with messy pastes (similar listings, loan calculator) and parser fixes |
+| 11:01-11:12 | Rent vs income check; "Landlord agreed in writing" toggle; tap-to-learn words; viewing checklist; second example flat |
 | Final | Final review against all criteria, then "Final version" |
 
 Built with Claude Code using parallel agents: content and logic, screens and theme, and a separate review agent that tested each version on a phone-sized screen.
