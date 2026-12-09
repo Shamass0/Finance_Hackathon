@@ -425,6 +425,9 @@
   }
 
   function addExample() {
+    // open the existing example instead of adding identical copies
+    var existing = state.flats.filter(function (f) { return f.isExample; })[0];
+    if (existing) { go('#flat/' + encodeURIComponent(existing.id) + '?tab=result'); return; }
     var copy = JSON.parse(JSON.stringify(D.exampleFlat));
     copy.id = R.newId();
     copy.createdAt = new Date().toISOString();
@@ -679,7 +682,7 @@
     var risk = m.atRisk > 0 || m.atRiskParts.length
       ? '<p class="money-num risk"><span class="money-flag" aria-hidden="true">🚩</span>' + euro(m.atRisk) + '<span class="money-tag">at risk from red flags</span></p>' +
         '<ul class="money-parts">' + parts(m.atRiskParts, true) + '</ul>'
-      : '<p class="money-num ok">' + euro(0) + '<span class="money-tag">· no red flags</span></p>';
+      : '<p class="money-num ok">' + euro(0) + '<span class="money-tag">· nothing at risk right now</span></p>';
     return '<h2 class="h3">Money</h2>' +
       '<div class="money-row"><p class="label">Cash needed to move in</p>' +
       '<p class="money-num">' + euro(m.moveIn) + '</p><ul class="money-parts">' + parts(m.moveInParts) + '</ul></div>' +
