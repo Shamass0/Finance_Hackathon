@@ -1,10 +1,11 @@
-/* Rent Red Flags v2: screens and UI.
+/* Rent Red Flags v3: screens, theme and motion.
    Content comes from window.RRF_DATA, all logic from window.RRF (logic.js). */
 (function () {
   'use strict';
 
   var D = window.RRF_DATA;
   var R = window.RRF;
+  var root = document.documentElement;
   var app = document.getElementById('app');
   var toastEl = document.getElementById('toast');
 
@@ -13,6 +14,68 @@
   var sortMode = 'match';       // match | cheap | safe
   var addPhotos = [];           // photos picked on the add screen
   var timers = {};              // feedback timers, cleared on route change
+
+  /* ---------- theme (light / dark) ---------- */
+
+  var THEME_KEY = 'rrf-theme';
+  var darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function storedTheme() {
+    try { var t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : null; } catch (e) { return null; }
+  }
+  function isDark() { return root.getAttribute('data-theme') === 'dark'; }
+
+  function applyTheme(t, persist) {
+    root.setAttribute('data-theme', t);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#151517' : '#f2f0ec');
+    if (persist) { try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* private mode: not saved */ } }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-action="theme"]'), function (b) {
+      b.setAttribute('aria-pressed', String(t === 'dark'));
+      b.innerHTML = themeIcon();
+    });
+  }
+  function themeIcon() { return '<span aria-hidden="true">' + (isDark() ? '☀️' : '🌙') + '</span>'; }
+  function themeBtn() {
+    return '<button type="button" class="icon-btn" data-action="theme" aria-label="Dark mode" aria-pressed="' + isDark() + '">' + themeIcon() + '</button>';
+  }
+  // follow the system setting until the user picks one
+  if (darkMq) {
+    var onSys = function (e) { if (!storedTheme()) applyTheme(e.matches ? 'dark' : 'light', false); };
+    if (darkMq.addEventListener) darkMq.addEventListener('change', onSys); else if (darkMq.addListener) darkMq.addListener(onSys);
+  }
+
+  /* ---------- motion: ghost slide-ins, diagonal image reveal, scroll-lit text ---------- */
+
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var io = null;
+  if (!reduceMotion && 'IntersectionObserver' in window) {
+    root.classList.add('motion');
+    io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var t = en.target;
+        if (t.classList.contains('lit')) t.classList.add('on');
+        if (t.classList.contains('reveal')) t.classList.add('in');
+        // images are watched through their parent: a fully clipped element never "intersects"
+        Array.prototype.forEach.call(t.children, function (c) { if (c.classList.contains('img-reveal')) c.classList.add('in'); });
+        io.unobserve(t);
+      });
+    }, { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+  }
+
+  function animate() {
+    if (!io) return;
+    io.disconnect();
+    Array.prototype.forEach.call(app.querySelectorAll('.reveal:not(.in), .lit:not(.on)'), function (el) { io.observe(el); });
+    Array.prototype.forEach.call(app.querySelectorAll('.img-reveal:not(.in)'), function (el) { io.observe(el.parentElement); });
+  }
+
+  function litHtml(text) {
+    return '<p class="lit">' + text.split(' ').map(function (w, i) {
+      return '<span class="w" style="--i:' + i + '">' + esc(w) + '</span>';
+    }).join(' ') + '</p>';
+  }
 
   /* ---------- small helpers ---------- */
 
@@ -27,6 +90,7 @@
   function setTimer(key, fn, ms) { clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms); }
   function clearTimers() { Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); }); timers = {}; }
   function go(hash) { location.hash = hash; }
+  function worries() { return state.prefs ? state.prefs.worries : []; }
 
   function toast(msg) {
     toastEl.textContent = msg;
@@ -43,18 +107,19 @@
 
   function topbar(opts) {
     opts = opts || {};
-    var back = opts.back ? '<a class="btn icon-btn" href="' + opts.back + '" aria-label="Back">←</a>' : '';
+    var back = opts.back ? '<a class="btn icon-btn" href="' + opts.back + '" aria-label="Back"><span aria-hidden="true">←</span></a>' : '';
     return '<div class="topbar">' + back +
-      '<a class="brand" href="#home">Rent Red Flags 🚩</a>' +
-      '<a class="btn icon-btn" href="#prefs" aria-label="Preferences">⚙️</a></div>';
+      '<a class="brand" href="#home">Rent Red Flags<span aria-hidden="true">&nbsp;🚩</span></a>' +
+      themeBtn() +
+      '<a class="btn icon-btn" href="#prefs" aria-label="Preferences"><span aria-hidden="true">⚙️</span></a></div>';
   }
 
   function countsHtml(flat) {
     var c = R.counts(flat);
     if (!c.answered) return '<span class="not-checked">Contract not checked</span>';
-    var partial = c.answered < c.total ? ' <span class="muted">(' + c.answered + '/' + c.total + ')</span>' : '';
-    return '<span class="counts" aria-label="' + c.green + ' green, ' + c.yellow + ' yellow, ' + c.red + ' red">' +
-      '<span>🟢 ' + c.green + '</span><span>🟡 ' + c.yellow + '</span><span>🔴 ' + c.red + '</span>' + partial + '</span>';
+    var partial = c.answered < c.total ? ' <span>(' + c.answered + '/' + c.total + ')</span>' : '';
+    return '<span class="counts"><span class="sr-only">Contract: ' + c.green + ' OK, ' + c.yellow + ' unclear, ' + c.red + ' red flags</span>' +
+      '<span aria-hidden="true">🟢 ' + c.green + '</span><span aria-hidden="true">🟡 ' + c.yellow + '</span><span aria-hidden="true">🔴 ' + c.red + '</span>' + partial + '</span>';
   }
 
   function priceInfo(flat) {
@@ -69,12 +134,27 @@
     return { m: m, text: m.pct == null ? '—' : m.pct + '%' };
   }
 
-  function thumbHtml(flat) {
+  // "Kaunas · Žaliakalnis"
+  function placeLine(flat) {
+    return [flat.city ? R.cityName(flat.city) : '', R.districtName(flat.district)].filter(Boolean).join(' · ');
+  }
+
+  // first photo, or a dark architectural placeholder
+  function mediaHtml(flat) {
     var p = flat.photos && flat.photos[0];
-    return '<span class="thumb" aria-hidden="true">' + (p ? '<img src="' + esc(p) + '" alt="">' : '🏠') + '</span>';
+    if (p) return '<img src="' + esc(p) + '" alt="">';
+    var h = 0;
+    String(flat.id).split('').forEach(function (ch) { h = (h + ch.charCodeAt(0)) % 3; });
+    return '<span class="arch v' + h + '"></span>';
   }
 
   function flatTitle(flat) { return flat.street || R.districtName(flat.district) || 'Flat'; }
+
+  function cityOptions(selected, placeholder) {
+    return (placeholder ? '<option value="">' + placeholder + '</option>' : '') + D.cities.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (c.id === selected ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    }).join('');
+  }
 
   /* ---------- router ---------- */
 
@@ -95,31 +175,44 @@
     clearTimers();
     var r = parseHash();
     if (!state.prefs && r.name !== 'prefs') { location.replace('#prefs'); return; }
+    delete app.dataset.flat;
     if (r.name === 'prefs') renderPrefs();
     else if (r.name === 'add') renderAdd();
     else if (r.name === 'flat' && findFlat(r.id)) renderFlat(findFlat(r.id), r.query.tab);
     else if (r.name === 'compare') renderCompare(r.query.ids ? r.query.ids.split(',') : compareSel);
     else if (r.name !== 'home' && r.name !== '') { location.replace('#home'); return; }
     else renderHome();
-    var panel = r.name === 'flat' && r.query.tab ? document.getElementById('panel') : null;
-    window.scrollTo(0, panel ? panel.offsetTop - 80 : 0);
+    animate();
+    var panel = r.name === 'flat' && r.query.tab ? document.getElementById('tabsBar') : null;
+    window.scrollTo(0, panel ? panel.getBoundingClientRect().top + window.pageYOffset - 16 : 0);
     var h = app.querySelector('h1');
     if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
   }
 
+  function nightHero(back, eyebrow, titleHtml, sub) {
+    return '<header class="band band-night"><div class="wrap">' + topbar(back ? { back: back } : {}) +
+      '<p class="eyebrow">' + eyebrow + '</p>' +
+      '<h1 class="display reveal">' + titleHtml + '</h1>' +
+      (sub ? '<p class="lead">' + sub + '</p>' : '') + '</div></header>';
+  }
+
   /* ---------- [1] preferences ---------- */
 
+  function districtChips(cityId, selected) {
+    if (!cityId) return '<p class="small muted">Choose a city first to pick districts.</p>';
+    return R.districtsOf(cityId).map(function (d) {
+      return '<label class="chip"><input type="checkbox" name="districts" value="' + esc(d.id) + '"' +
+        (selected.indexOf(d.id) > -1 ? ' checked' : '') + '>' + esc(d.name) + '</label>';
+    }).join('');
+  }
+
   function renderPrefs() {
-    var p = state.prefs || { worries: [], districts: [], maxRent: '', m2Min: '', m2Max: '', rooms: 1, type: 'any' };
+    var p = state.prefs || { city: null, worries: [], districts: [], maxRent: '', m2Min: '', m2Max: '', rooms: 1, type: 'any' };
     var first = !state.prefs;
-    var worries = D.worries.map(function (w) {
+    var worryHtml = D.worries.map(function (w) {
       return '<label class="check-tile"><input type="checkbox" name="worries" value="' + esc(w.id) + '"' +
         (p.worries.indexOf(w.id) > -1 ? ' checked' : '') + '><span class="em" aria-hidden="true">' + esc(w.emoji) +
         '</span><span>' + esc(w.label) + '</span></label>';
-    }).join('');
-    var districts = D.districts.map(function (d) {
-      return '<label class="chip"><input type="checkbox" name="districts" value="' + esc(d.id) + '"' +
-        (p.districts.indexOf(d.id) > -1 ? ' checked' : '') + '>' + esc(d.name) + '</label>';
     }).join('');
     var types = [{ id: 'flat', label: 'Flat' }, { id: 'house', label: 'House' }, { id: 'coliving', label: 'Co-living' }, { id: 'any', label: 'Any' }];
     var typeHtml = types.map(function (t) {
@@ -130,30 +223,46 @@
     }).join('');
 
     app.innerHTML =
-      '<header class="hero">' + topbar(first ? {} : { back: '#home' }) +
-      '<p class="hero-label">' + (first ? 'Step 1 · Your preferences' : 'Preferences') + '</p>' +
-      '<h1 class="hero-title" style="font-size:1.6rem;font-weight:800">What are you looking for?</h1>' +
-      '<p class="hero-sub">We use this to match flats and flag what matters to you.</p></header>' +
-      '<form class="section" id="prefsForm" novalidate>' +
+      nightHero(first ? null : '#home', first ? 'Step 1 · Your preferences' : 'Preferences',
+        'What are you <span class="grad">looking for?</span>', 'We use this to match flats and flag what matters to you.') +
+      '<section class="band band-paper"><form class="wrap" id="prefsForm" novalidate>' +
+      '<div class="card"><label class="field" for="p-city" style="margin:0"><span class="label">City *</span>' +
+      '<select id="p-city" name="city" required aria-describedby="e-city">' + cityOptions(p.city, 'Choose a city') + '</select>' +
+      '<span class="err" id="e-city"></span></label></div>' +
+      '<div class="card"><fieldset><legend>Districts you like</legend><p class="legend-sub">Leave empty for any district in the city.</p>' +
+      '<div class="chips" id="distChips">' + districtChips(p.city, p.districts) + '</div></fieldset></div>' +
       '<div class="card"><fieldset><legend>What worries you most?</legend><p class="legend-sub">Pick any. We will point these out first.</p>' +
-      '<div class="worry-grid">' + worries + '</div></fieldset></div>' +
-      '<div class="card"><fieldset><legend>Districts you like</legend><p class="legend-sub">Leave empty for any district.</p>' +
-      '<div class="chips">' + districts + '</div></fieldset></div>' +
+      '<div class="worry-grid">' + worryHtml + '</div></fieldset></div>' +
       '<div class="card">' +
       '<label class="field"><span class="label">Max rent, € per month</span><input type="number" inputmode="numeric" min="0" name="maxRent" value="' + esc(p.maxRent) + '" placeholder="e.g. 500"></label>' +
       '<div class="row2"><label class="field"><span class="label">Size from, m²</span><input type="number" inputmode="numeric" min="0" name="m2Min" value="' + esc(p.m2Min) + '" placeholder="e.g. 25"></label>' +
       '<label class="field"><span class="label">Size up to, m²</span><input type="number" inputmode="numeric" min="0" name="m2Max" value="' + esc(p.m2Max) + '" placeholder="e.g. 60"></label></div>' +
       '<label class="field"><span class="label">Minimum rooms</span><select name="rooms">' + roomOpts + '</select></label>' +
-      '<fieldset style="margin:0"><legend class="label" style="font-weight:600;font-size:.72rem">Type</legend><div class="seg">' + typeHtml + '</div></fieldset>' +
+      '<fieldset><legend class="label">Type</legend><div class="seg">' + typeHtml + '</div></fieldset>' +
       '<p class="err" id="prefsErr" role="alert"></p></div>' +
-      '<div style="margin-top:16px"><button type="submit" class="btn-dark btn-block">Save and start</button></div>' +
-      '</form>';
+      '<div style="margin-top:20px"><button type="submit" class="btn-solid btn-block">Save and start</button></div>' +
+      '</form></section>';
+
+    var citySel = document.getElementById('p-city');
+    citySel.addEventListener('change', function () {
+      // only districts of the chosen city stay selectable; others are cleared
+      document.getElementById('distChips').innerHTML = districtChips(citySel.value, checkedValues(citySel.form, 'districts'));
+      document.getElementById('e-city').textContent = '';
+      citySel.removeAttribute('aria-invalid');
+    });
 
     document.getElementById('prefsForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var f = e.target;
       var num = function (n) { return f[n].value === '' ? null : Number(f[n].value); };
+      if (!f.city.value) {
+        document.getElementById('e-city').textContent = 'Choose the city you are looking in.';
+        f.city.setAttribute('aria-invalid', 'true');
+        f.city.focus();
+        return;
+      }
       var prefs = {
+        city: f.city.value,
         worries: checkedValues(f, 'worries'),
         districts: checkedValues(f, 'districts'),
         maxRent: num('maxRent'), m2Min: num('m2Min'), m2Max: num('m2Max'),
@@ -195,69 +304,78 @@
     compareSel = compareSel.filter(findFlat);
     var n = state.flats.length;
     var hero =
-      '<header class="hero">' + topbar() +
-      '<p class="hero-label">Check a flat before you sign</p>' +
-      '<h1 class="big-number">' + n + ' <small>' + (n === 1 ? 'flat' : 'flats') + ' saved</small></h1>' +
-      '<p class="hero-sub">Spot contract red flags and compare prices.</p>' +
-      '<nav class="tiles" aria-label="Actions">' +
-      '<a class="btn tile" href="#add"><span class="ti" aria-hidden="true">＋</span>Add a flat</a>' +
-      '<button type="button" class="tile" data-action="compare"' + (compareSel.length >= 2 ? '' : ' aria-disabled="true"') + '><span class="ti" aria-hidden="true">⇄</span>Compare</button>' +
-      '<a class="btn tile" href="#prefs"><span class="ti" aria-hidden="true">⚙️</span>Preferences</a>' +
-      '</nav></header>';
+      '<header class="band band-paper home-hero"><div class="wrap">' + topbar() +
+      '<p class="eyebrow">Check a flat before you sign</p>' +
+      '<h1 style="margin-top:12px"><span class="giant grad reveal">' + n + '</span><span class="h1-sub reveal" style="--d:120ms">' +
+      (n === 1 ? 'flat' : 'flats') + ' saved</span></h1>' +
+      litHtml('Spot contract red flags, compare prices and know exactly what to ask the landlord before you sign.') +
+      '<nav class="actions" aria-label="Actions">' +
+      '<a class="btn btn-outline" href="#add">Add a flat <span class="arr" aria-hidden="true">→</span></a>' +
+      '<button type="button" class="btn-outline" data-action="compare"' + (compareSel.length >= 2 ? '' : ' aria-disabled="true"') + '>Compare <span class="arr" aria-hidden="true">⇄</span></button>' +
+      '<a class="btn btn-outline" href="#prefs">Preferences <span class="arr" aria-hidden="true">→</span></a>' +
+      '</nav></div></header>';
 
     var body;
     if (!n) {
-      body = '<section class="section"><div class="card empty"><div class="em" aria-hidden="true">🏠</div>' +
-        '<h2>No flats yet</h2><p>Add a flat you found on aruodas.lt, or try the example to see how it works.</p>' +
-        '<div class="stack"><button type="button" class="btn-dark" data-action="example">Try the example flat</button>' +
-        '<a class="btn btn-ghost" href="#add">Add a flat</a></div></div></section>';
+      body = '<section class="band band-night home-list"><div class="wrap"><div class="card empty reveal">' +
+        '<h2 class="h2">No flats yet</h2><p>Add a flat you found on aruodas.lt, or try the example to see how it works.</p>' +
+        '<div class="stack"><button type="button" class="btn-solid" data-action="example">Try the example flat</button>' +
+        '<a class="btn btn-outline" href="#add">Add a flat <span class="arr" aria-hidden="true">→</span></a></div></div></div></section>';
     } else {
-      var items = sortedFlats().map(flatRow).join('');
-      body = '<section class="section"><div class="section-head"><h2>Your flats</h2>' +
+      var items = sortedFlats().map(flatCard).join('');
+      body = '<section class="band band-night home-list"><div class="wrap wrap-wide"><div class="section-head">' +
+        '<h2 class="h2 reveal">Your flats</h2>' +
         '<label class="sort-row"><span class="sr-only">Sort flats by</span><select id="sortSel">' +
         opt('match', 'Best match') + opt('cheap', 'Cheapest') + opt('safe', 'Safest') + '</select></label></div>' +
-        '<p class="small muted" style="margin:-4px 0 10px">Tick 2 or 3 flats to compare them.</p>' +
-        '<div class="card list-card"><ul class="flat-list">' + items + '</ul></div></section>' +
-        '<div id="cmpCta"></div>';
+        '<p class="small muted" style="margin:-6px 0 16px">Tick 2 or 3 flats to compare them.</p>' +
+        '<ul class="fgrid">' + items + '</ul>' +
+        '<div id="cmpCta"></div></div></section>';
     }
     app.innerHTML = hero + body;
     updateCompareCta();
 
     var sel = document.getElementById('sortSel');
-    if (sel) sel.addEventListener('change', function () { sortMode = sel.value; renderHome(); sel = document.getElementById('sortSel'); sel.focus(); });
+    if (sel) sel.addEventListener('change', function () {
+      sortMode = sel.value; renderHome(); animate();
+      document.getElementById('sortSel').focus();
+    });
   }
 
   function opt(v, label) { return '<option value="' + v + '"' + (sortMode === v ? ' selected' : '') + '>' + label + '</option>'; }
 
-  function flatRow(flat) {
+  function flatCard(flat, i) {
     var pi = priceInfo(flat);
     var mp = matchPct(flat);
     var title = flatTitle(flat);
-    var sub = [R.districtName(flat.district), has(flat.rooms) ? flat.rooms + (Number(flat.rooms) === 1 ? ' room' : ' rooms') : '', has(flat.m2) ? flat.m2 + ' m²' : '']
+    var sub = [has(flat.rooms) ? flat.rooms + (Number(flat.rooms) === 1 ? ' room' : ' rooms') : '', has(flat.m2) ? flat.m2 + ' m²' : '']
       .filter(Boolean).join(' · ');
     var checked = compareSel.indexOf(flat.id) > -1;
-    return '<li class="flat-item">' +
-      '<label class="cmp"><input type="checkbox" data-cmp="' + esc(flat.id) + '"' + (checked ? ' checked' : '') + '>' +
-      '<span class="sr-only">Compare ' + esc(title) + '</span></label>' +
-      '<button type="button" class="flat-open" data-open="' + esc(flat.id) + '">' + thumbHtml(flat) +
-      '<span class="fi-main"><span class="fi-title">' + esc(title) + (flat.isExample ? ' <span class="muted small">(example)</span>' : '') + '</span>' +
-      '<span class="fi-sub">' + esc(sub) + '</span>' +
-      '<span class="fi-signals">' + countsHtml(flat) + '</span>' +
-      '<span class="fi-signals">' + (pi.eurM2 ? '<span class="small muted">' + esc(pi.eurM2) + '</span>' : '') + pi.pill + '</span></span>' +
-      '<span class="fi-right"><span class="fi-price">' + euro(flat.price) + '</span><br>' +
-      '<span class="fi-match">' + mp.text + ' match</span></span>' +
-      '</button></li>';
+    var d = 'style="--d:' + (i % 3) * 90 + 'ms"';
+    return '<li class="fcard reveal" ' + d + '>' +
+      '<div class="fcard-media img-reveal" ' + d + ' aria-hidden="true">' + mediaHtml(flat) + '</div>' +
+      '<button type="button" class="fcard-open" data-open="' + esc(flat.id) + '">' +
+      '<span class="fcard-match"><b>' + mp.text + '</b> match</span>' +
+      '<span class="fcard-body">' +
+      '<span class="fcard-title">' + esc(title) + (flat.isExample ? ' <span class="small">(example)</span>' : '') + '</span>' +
+      '<span class="fcard-place">' + esc(placeLine(flat)) + '</span>' +
+      (sub ? '<span class="fcard-sub">' + esc(sub) + '</span>' : '') +
+      '<span class="fcard-price">' + euro(flat.price) + ' <small>/ month</small></span>' +
+      '<span class="fcard-sig">' + countsHtml(flat) + pi.pill + (pi.eurM2 ? '<span class="eurm2">' + esc(pi.eurM2) + '</span>' : '') + '</span>' +
+      '</span></button>' +
+      '<label class="fcard-cmp"><input type="checkbox" data-cmp="' + esc(flat.id) + '"' + (checked ? ' checked' : '') + '>' +
+      '<span aria-hidden="true">Compare</span><span class="sr-only">Compare ' + esc(title) + '</span></label>' +
+      '</li>';
   }
 
   function updateCompareCta() {
     var box = document.getElementById('cmpCta');
-    var tile = app.querySelector('[data-action="compare"]');
+    var tile = app.querySelector('.actions [data-action="compare"]');
     if (tile) {
       if (compareSel.length >= 2) tile.removeAttribute('aria-disabled'); else tile.setAttribute('aria-disabled', 'true');
     }
     if (!box) return;
     box.innerHTML = compareSel.length >= 2
-      ? '<button type="button" class="btn-dark sticky-cta" data-action="compare">Compare (' + compareSel.length + ')</button>'
+      ? '<button type="button" class="sticky-cta" data-action="compare">Compare ' + compareSel.length + ' flats <span aria-hidden="true">→</span></button>'
       : '';
   }
 
@@ -282,6 +400,12 @@
       }).join('') + '</select>';
   }
 
+  function districtOptions(cityId) {
+    return '<option value="">Choose a district</option>' + R.districtsOf(cityId).map(function (d) {
+      return '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>';
+    }).join('');
+  }
+
   function inputField(name, label, attrs, required) {
     return '<label class="field" for="f-' + name + '"><span class="label">' + label + (required ? ' *' : '') + '</span>' +
       '<input id="f-' + name + '" name="' + name + '" ' + attrs + (required ? ' required' : '') + ' aria-describedby="e-' + name + '">' +
@@ -291,18 +415,20 @@
   function renderAdd() {
     addPhotos = [];
     var num = 'type="number" inputmode="numeric" min="0"';
+    var city = (state.prefs && state.prefs.city) || 'vilnius';
     app.innerHTML =
-      '<header class="hero">' + topbar({ back: '#home' }) +
-      '<p class="hero-label">New flat</p><h1 class="hero-title" style="font-size:1.6rem;font-weight:800">Add a flat</h1>' +
-      '<p class="hero-sub">Copy the details from the listing. Fields with * are required.</p></header>' +
-      '<form class="section" id="addForm" novalidate>' +
+      nightHero('#home', 'New flat', 'Add a <span class="grad">flat</span>', 'Copy the details from the listing. Fields with * are required.') +
+      '<section class="band band-paper"><form class="wrap" id="addForm" novalidate>' +
       '<div class="card"><p class="label" id="photosLbl">Photos (optional, up to 3)</p>' +
-      '<div class="photo-picker" id="photoPicker" style="margin-top:8px"></div>' +
+      '<div class="photo-picker" id="photoPicker"></div>' +
       '<p class="err" id="photoErr" role="alert"></p></div>' +
       '<div class="card">' +
-      '<label class="field" for="f-district"><span class="label">District *</span>' + selectHtml('district', D.districts, 'Choose a district') +
-      '<span class="err" id="e-district"></span></label>' +
-      inputField('street', 'Street', 'type="text" autocomplete="off" placeholder="e.g. Žirmūnų g. 12"', true) +
+      '<div class="row2"><label class="field" for="f-city"><span class="label">City *</span>' +
+      '<select name="city" id="f-city" aria-describedby="e-city">' + cityOptions(city) + '</select><span class="err" id="e-city"></span></label>' +
+      '<label class="field" for="f-district"><span class="label">District *</span>' +
+      '<select name="district" id="f-district" aria-describedby="e-district">' + districtOptions(city) + '</select>' +
+      '<span class="err" id="e-district"></span></label></div>' +
+      inputField('street', 'Street', 'type="text" autocomplete="off" placeholder="e.g. Savanorių pr. 12"', true) +
       '<div class="row2">' + inputField('price', 'Price, €/month', num, true) + inputField('deposit', 'Deposit, €', num, true) + '</div>' +
       '<div class="row2">' + inputField('m2', 'Size, m²', num + ' step="0.1"', true) + inputField('rooms', 'Rooms', num + ' step="1"', true) + '</div>' +
       '<div class="row2">' + inputField('floor', 'Floor', 'type="number" inputmode="numeric" step="1"', true) + inputField('floorsTotal', 'Floors in building', num + ' step="1"', true) + '</div>' +
@@ -319,10 +445,14 @@
       inputField('utilitiesEst', 'Utilities estimate, €/month', num) +
       '<label class="field" for="f-type"><span class="label">Type</span>' + selectHtml('type', D.flatTypes, null) + '</label>' +
       '</details></div>' +
-      '<p class="err" id="formErr" role="alert" style="margin-top:12px"></p>' +
-      '<div style="margin-top:16px"><button type="submit" class="btn-dark btn-block">Save and check the contract</button></div>' +
-      '</form>';
+      '<p class="err" id="formErr" role="alert" style="margin-top:14px"></p>' +
+      '<div style="margin-top:20px"><button type="submit" class="btn-solid btn-block">Save and check the contract <span aria-hidden="true">→</span></button></div>' +
+      '</form></section>';
     renderPhotoPicker();
+    var cityEl = document.getElementById('f-city');
+    cityEl.addEventListener('change', function () {
+      document.getElementById('f-district').innerHTML = districtOptions(cityEl.value);
+    });
     document.getElementById('addForm').addEventListener('submit', onAddSubmit);
   }
 
@@ -334,7 +464,7 @@
         '<button type="button" data-rm-photo="' + i + '" aria-label="Remove photo ' + (i + 1) + '">×</button></div>';
     }).join('');
     var add = addPhotos.length < 3
-      ? '<label class="photo-add"><span class="plus" aria-hidden="true">＋</span>Add photo' +
+      ? '<label class="photo-add"><span class="plus" aria-hidden="true">+</span>Add photo' +
         '<input type="file" id="photoInput" accept="image/*" multiple capture="environment" aria-labelledby="photosLbl"></label>'
       : '';
     box.innerHTML = thumbs + add;
@@ -357,6 +487,7 @@
   function validateAdd(f) {
     var errors = {};
     var req = ['street', 'price', 'deposit', 'm2', 'rooms', 'floor', 'floorsTotal'];
+    if (!f.city.value) errors.city = 'Choose a city.';
     if (!f.district.value) errors.district = 'Choose a district.';
     req.forEach(function (n) {
       var v = f[n].value.trim();
@@ -379,7 +510,7 @@
       var more = f.querySelector('details.more');
       if (more) more.open = true;
     }
-    ['district'].concat(req, optional).forEach(function (n) {
+    ['city', 'district'].concat(req, optional).forEach(function (n) {
       var el = f[n];
       var msg = document.getElementById('e-' + n);
       if (errors[n]) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
@@ -400,7 +531,7 @@
     var str = function (n) { return f[n].value.trim(); };
     var flat = {
       id: R.newId(), createdAt: new Date().toISOString(), photos: addPhotos.slice(),
-      district: str('district'), street: str('street'), price: num('price'), deposit: num('deposit'),
+      city: str('city'), district: str('district'), street: str('street'), price: num('price'), deposit: num('deposit'),
       m2: num('m2'), rooms: num('rooms'), floor: num('floor'), floorsTotal: num('floorsTotal'),
       availableFrom: str('availableFrom'), minLeaseMonths: num('minLeaseMonths'), maxPeople: num('maxPeople'),
       pets: str('pets'), declaration: str('declaration'), buildYear: num('buildYear'),
@@ -430,20 +561,23 @@
     var pi = priceInfo(flat);
     var mp = matchPct(flat);
     var photos = flat.photos || [];
-    var gallery = photos.length
-      ? photos.map(function (src, i) { return '<img src="' + esc(src) + '" alt="Photo ' + (i + 1) + ' of ' + photos.length + '">'; }).join('')
-      : '<div class="ph" aria-hidden="true">🏠</div>';
+    var gallery = photos.length > 1
+      ? '<div class="gallery" tabindex="0" role="region" aria-label="Photos, scrolls sideways">' + photos.map(function (src, i) {
+          return '<img src="' + esc(src) + '" alt="Photo ' + (i + 1) + ' of ' + photos.length + '">';
+        }).join('') + '</div>'
+      : '';
     var floor = has(flat.floor) ? flat.floor + (has(flat.floorsTotal) ? ' / ' + flat.floorsTotal : '') : '';
     var typeObj = D.flatTypes.filter(function (t) { return t.id === flat.type; })[0];
     var yn = { yes: 'Yes', no: 'No', depends: 'Depends' };
     var facts = [
+      ['Location', placeLine(flat), 'wide'],
       ['Rooms', flat.rooms], ['Size', has(flat.m2) ? flat.m2 + ' m²' : ''], ['Floor', floor],
       ['Deposit', has(flat.deposit) ? euro(flat.deposit) : ''], ['Heating', flat.heating], ['Built', flat.buildYear],
       ['Available', flat.availableFrom], ['Min. lease', has(flat.minLeaseMonths) ? flat.minLeaseMonths + ' mo' : ''],
       ['Max people', flat.maxPeople], ['Pets', yn[flat.pets]], ['Declaration', flat.declaration === 'yes' ? 'Allowed' : flat.declaration === 'no' ? 'Not allowed' : ''],
       ['Building', flat.buildingType], ['Utilities', has(flat.utilitiesEst) ? '~' + euro(flat.utilitiesEst) : ''], ['Type', typeObj && typeObj.label]
     ].filter(function (f) { return has(f[1]); }).map(function (f) {
-      return '<div class="fact"><div class="label">' + f[0] + '</div><div class="v">' + esc(f[1]) + '</div></div>';
+      return '<div class="fact' + (f[2] ? ' ' + f[2] : '') + '"><div class="label">' + f[0] + '</div><div class="v">' + esc(f[1]) + '</div></div>';
     }).join('');
     var reasons = (mp.m.reasons || []).map(function (r) {
       return '<li><span class="' + (r.ok ? 'ok' : 'no') + '" aria-hidden="true">' + (r.ok ? '✓' : '✗') + '</span>' +
@@ -453,26 +587,35 @@
     var diff = has(pi.pv.diffPct) && isFinite(pi.pv.diffPct) ? ' (' + (pi.pv.diffPct > 0 ? '+' : '') + Math.round(pi.pv.diffPct) + '%)' : '';
 
     app.innerHTML =
-      '<header class="hero flat-hero">' + topbar({ back: '#home' }) +
-      '<div class="gallery' + (photos.length <= 1 ? ' single' : '') + '" tabindex="0" aria-label="Photos">' + gallery + '</div>' +
-      '<h1 class="flat-addr">' + esc(flatTitle(flat)) + '</h1>' +
-      '<p class="flat-district">' + esc(R.districtName(flat.district)) + (flat.isExample ? ' · example flat' : '') + '</p>' +
-      '<p class="flat-price">' + euro(flat.price) + ' <small>/ month</small></p>' +
-      '<div class="hero-actions"><button type="button" class="btn-white" data-action="share">📋 Share summary</button>' +
-      '<span class="copy-msg" id="shareMsg" aria-live="polite" style="color:#fff"></span></div></header>' +
-      '<section class="section">' +
-      (facts ? '<div class="card"><div class="facts">' + facts + '</div></div>' : '') +
-      '<div class="card"><div class="price-line"><div><p class="label">Price per m²</p><p style="font-weight:800;font-size:1.3rem">' + (esc(pi.eurM2) || '—') + '</p></div>' + pi.pill + '</div>' +
-      '<p class="small muted" style="margin-top:6px">' + avgLine + diff + '. Rough estimate only.</p></div>' +
-      '<div class="card"><p class="label">Match with your preferences</p><p class="match-pct">' + mp.text + '</p>' +
-      (reasons ? '<ul class="reasons">' + reasons + '</ul>' : '<p class="small muted">Set preferences to see a match.</p>') + '</div>' +
-      '</section>' +
-      '<div class="tabs" role="tablist" aria-label="Flat sections">' + TABS.map(function (t) {
+      '<header class="photo-hero band-night">' +
+      '<div class="ph-media img-reveal" aria-hidden="true">' + mediaHtml(flat) + '</div>' +
+      '<div class="wrap ph-inner">' + topbar({ back: '#home' }) +
+      '<div class="ph-title"><p class="eyebrow">' + esc(placeLine(flat)) + (flat.isExample ? ' · example flat' : '') + '</p>' +
+      '<h1 class="display reveal">' + esc(flatTitle(flat)) + '</h1>' +
+      '<p class="ph-price reveal" style="--d:120ms">' + euro(flat.price) + ' <small>/ month</small></p></div></div></header>' +
+
+      '<section class="band band-paper"><div class="wrap">' + gallery +
+      '<div class="share-row"><button type="button" class="btn-outline" data-action="share">Share summary <span class="arr" aria-hidden="true">→</span></button>' +
+      '<span class="copy-msg" id="shareMsg" aria-live="polite"></span></div>' +
+      (facts ? '<div class="card reveal"><div class="facts">' + facts + '</div></div>' : '') +
+      '</div></section>' +
+
+      '<section class="band band-night"><div class="wrap">' +
+      '<div class="stat"><p class="label">Price per m²</p><span class="stat-num grad reveal">' + (esc(pi.eurM2.replace('/m²', '')) || '—') + '</span>' +
+      '<div class="stat-row">' + pi.pill + '</div>' +
+      '<p class="small muted" style="margin-top:10px">' + avgLine + diff + '. Rough estimate only.</p></div>' +
+      '<div class="stat"><p class="label">Match with your preferences</p><span class="stat-num grad reveal">' + mp.text + '</span>' +
+      (reasons ? '<ul class="reasons">' + reasons + '</ul>' : '<p class="small muted" style="margin-top:10px">Set preferences to see a match.</p>') + '</div>' +
+      '</div></section>' +
+
+      '<section class="band band-paper"><div class="wrap">' +
+      '<div class="tabs" id="tabsBar" role="tablist" aria-label="Flat sections">' + TABS.map(function (t) {
         return '<button type="button" role="tab" id="tab-' + t.id + '" aria-controls="panel" data-tab="' + t.id + '" aria-selected="' + (t.id === tab) + '"' +
           (t.id === tab ? '' : ' tabindex="-1"') + '>' + t.label + '</button>';
       }).join('') + '</div>' +
-      '<section class="panel" id="panel" role="tabpanel" tabindex="-1" aria-labelledby="tab-' + tab + '"></section>' +
-      '<div class="danger-zone"><button type="button" class="btn-danger" data-action="delete">Delete this flat</button></div>';
+      '<div class="panel" id="panel" role="tabpanel" tabindex="-1" aria-labelledby="tab-' + tab + '"></div>' +
+      '<div class="danger-zone"><button type="button" class="btn-outline btn-block" data-action="delete">Delete this flat</button></div>' +
+      '</div></section>';
 
     app.dataset.flat = flat.id;
     renderPanel(flat, tab);
@@ -490,6 +633,7 @@
     panel.setAttribute('aria-labelledby', 'tab-' + tab);
     clearTimers();
     renderPanel(flat, tab);
+    animate();
   }
 
   function renderPanel(flat, tab) {
@@ -509,9 +653,9 @@
           return '<button type="button" data-answer="' + q.id + '" data-val="' + v + '" aria-pressed="' + (a === v) + '">' + labels[v] + '</button>';
         }).join('') + '</div></div>';
     }).join('');
-    return '<p class="small muted" style="margin-bottom:10px">Open the contract and answer each question. Answers save automatically.</p>' +
+    return '<p class="small muted" style="margin-bottom:12px">Open the contract and answer each question. Answers save automatically.</p>' +
       '<div class="q-progress" id="qProg">' + progressHtml(flat) + '</div>' + qs +
-      '<div style="margin-top:16px"><button type="button" class="btn-dark btn-block" data-goto-tab="result">See the result</button></div>';
+      '<div style="margin-top:20px"><button type="button" class="btn-solid btn-block" data-goto-tab="result">See the result <span aria-hidden="true">→</span></button></div>';
   }
 
   function progressHtml(flat) {
@@ -529,41 +673,48 @@
       red: ['🔴', 'Red flags', 'Do not sign until these are fixed in writing.'],
       none: ['⚪', 'Not checked yet', 'Answer the contract questions to get a result.']
     }[overall] || ['⚪', 'Not checked yet', ''];
-    var problems = R.problems(flat, state.prefs ? state.prefs.worries : []);
+    var problems = R.problems(flat, worries());
     var incomplete = c.answered < c.total
       ? '<div class="notice"><span>You answered ' + c.answered + ' of ' + c.total + ' contract questions. Finish the check for a full result.</span>' +
-        '<button type="button" class="btn-dark" data-goto-tab="check">Finish the contract check</button></div>'
+        '<button type="button" class="btn-solid" data-goto-tab="check">Finish the contract check</button></div>'
       : '';
-    var list = problems.map(function (p) {
+    var list = problems.map(function (p, i) {
       var lvl = p.level === 'red' ? '🔴 Red flag' : '🟡 Unclear';
       var tags = (p.worried ? '<span class="tag">👀 you worried about this</span>' : '') +
-        (p.source === 'listing' ? '<span class="tag listing">from the listing</span>' : '');
-      return '<div class="card problem ' + esc(p.level) + '"><div class="problem-head"><h3>' + esc(p.title) + '</h3>' +
-        '<span class="lvl ' + esc(p.level) + '">' + lvl + '</span></div>' +
-        (p.why ? '<p>' + esc(p.why) + '</p>' : '') +
-        (p.ask ? '<p class="ask">Ask: “' + esc(p.ask) + '”</p>' : '') +
-        (tags ? '<div class="tags">' + tags + '</div>' : '') + '</div>';
+        (p.source === 'listing' ? '<span class="tag">from the listing</span>' : '');
+      var boxId = 'ask-' + i;
+      return '<div class="card problem ' + esc(p.level) + '">' +
+        '<span class="lvl ' + esc(p.level) + '">' + lvl + '</span>' +
+        '<h3>' + esc(p.title) + '</h3>' +
+        (tags ? '<div class="tags">' + tags + '</div>' : '') +
+        (p.why ? '<p class="why">' + esc(p.why) + '</p>' : '') +
+        (p.ask ? '<button type="button" class="btn-outline ask-toggle" data-ask-toggle="' + boxId + '" aria-expanded="false" aria-controls="' + boxId + '">' +
+          'What to ask <span class="chev" aria-hidden="true">→</span></button>' +
+          '<div class="ask-box" id="' + boxId + '" hidden><p class="q">“' + esc(p.ask) + '”</p>' +
+          '<div class="copy-row"><button type="button" class="btn-outline" data-copy-one="' + i + '">Copy question</button>' +
+          '<span class="copy-msg" id="' + boxId + '-msg" aria-live="polite"></span></div></div>' : '') +
+        '</div>';
     }).join('');
     return '<div aria-live="polite">' +
       '<div class="card light ' + overall + '"><div class="dot" aria-hidden="true">' + words[0] + '</div>' +
-      '<h2>' + words[1] + '</h2><p class="muted">' + words[2] + '</p>' +
+      '<h2>' + words[1] + '</h2><p class="lede">' + words[2] + '</p>' +
       (c.answered ? '<span class="counts">🟢 ' + c.green + ' OK · 🟡 ' + c.yellow + ' unclear · 🔴 ' + c.red + ' red</span>' : '') +
       incomplete + '</div>' +
-      (problems.length ? '<h2 style="font-size:1.1rem;margin:20px 0 10px">What to look at (' + problems.length + ')</h2>' + list
-        : (c.answered ? '<p class="muted" style="margin-top:14px">Nothing to flag so far.</p>' : '')) +
+      (problems.length ? '<h2 class="result-h">What to look at (' + problems.length + ')</h2>' + list
+        : (c.answered ? '<p class="muted" style="margin-top:16px">Nothing to flag so far.</p>' : '')) +
       '</div>';
   }
 
   function askPanel(flat) {
-    var asks = R.askList(flat, state.prefs ? state.prefs.worries : []);
+    var asks = R.askList(flat, worries());
     if (!asks.length) {
-      return '<div class="card"><h2 style="font-size:1.1rem">Nothing to ask yet</h2><p class="muted" style="margin-top:6px">' +
+      return '<div class="card"><h2 class="h3">Nothing to ask yet</h2><p class="muted" style="margin-top:6px">' +
         'When the contract check finds something unclear, the questions for your landlord appear here.</p>' +
-        '<div style="margin-top:14px"><button type="button" class="btn-ghost" data-goto-tab="check">Go to the contract check</button></div></div>';
+        '<div style="margin-top:16px"><button type="button" class="btn-outline" data-goto-tab="check">Go to the contract check <span class="arr" aria-hidden="true">→</span></button></div></div>';
     }
-    return '<div class="card"><h2 style="font-size:1.1rem;margin-bottom:12px">Send these to the landlord</h2>' +
+    return '<div class="card"><h2 class="h3" style="margin-bottom:14px">Send these to the landlord</h2>' +
       '<ol class="ask-list">' + asks.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ol>' +
-      '<div class="copy-row"><button type="button" class="btn-dark" data-action="copyAsk">📋 Copy</button>' +
+      '<div class="copy-row"><button type="button" class="btn-solid" data-action="copyAsk">Copy all</button>' +
       '<span class="copy-msg" id="askMsg" aria-live="polite"></span></div></div>';
   }
 
@@ -603,15 +754,13 @@
 
   function renderCompare(ids) {
     var flats = ids.filter(function (id, i) { return ids.indexOf(id) === i; }).map(findFlat).filter(Boolean).slice(0, 3);
-    var head = '<header class="hero">' + topbar({ back: '#home' }) +
-      '<p class="hero-label">Side by side</p><h1 class="hero-title" style="font-size:1.6rem;font-weight:800">Compare flats</h1>' +
-      '<p class="hero-sub">Best value in each row is highlighted.</p></header>';
+    var head = nightHero('#home', 'Side by side', '<span class="grad">Compare</span> flats', 'Best value in each row is marked ★ Best.');
     if (flats.length < 2) {
-      app.innerHTML = head + '<section class="section"><div class="card empty"><h2>Pick 2 or 3 flats</h2>' +
-        '<p>Tick flats on the dashboard to compare them.</p><a class="btn btn-dark" href="#home">Back to my flats</a></div></section>';
+      app.innerHTML = head + '<section class="band band-paper"><div class="wrap"><div class="card empty"><h2 class="h2">Pick 2 or 3 flats</h2>' +
+        '<p>Tick flats on the dashboard to compare them.</p><a class="btn btn-outline" href="#home">Back to my flats <span class="arr" aria-hidden="true">→</span></a></div></div></section>';
       return;
     }
-    var worries = state.prefs ? state.prefs.worries : [];
+    var w = worries();
     var data = flats.map(function (f) {
       var pv = R.priceVerdict(f);
       return { f: f, pi: priceInfo(f), pv: pv, m: R.match(f, state.prefs), c: R.counts(f) };
@@ -631,8 +780,8 @@
     }
     var cols = function (fn) { return data.map(fn); };
     var rows =
-      '<tr><th scope="row"><span class="sr-only">Photo</span></th>' + cols(function (d) { return '<td>' + thumbHtml(d.f) + '</td>'; }).join('') + '</tr>' +
-      row('Address', cols(function (d) { return '<a href="#flat/' + encodeURIComponent(d.f.id) + '">' + esc(flatTitle(d.f)) + '</a><br><span class="small muted">' + esc(R.districtName(d.f.district)) + '</span>'; })) +
+      '<tr><th scope="row"><span class="sr-only">Photo</span></th>' + cols(function (d) { return '<td><span class="cmp-thumb" aria-hidden="true">' + mediaHtml(d.f) + '</span></td>'; }).join('') + '</tr>' +
+      row('Address', cols(function (d) { return '<a href="#flat/' + encodeURIComponent(d.f.id) + '">' + esc(flatTitle(d.f)) + '</a><br><span class="small muted">' + esc(placeLine(d.f)) + '</span>'; })) +
       row('Price', cols(function (d) { return euro(d.f.price); }), function (d) { return Number(d.f.price); }, 'min') +
       row('€/m²', cols(function (d) { return esc(d.pi.eurM2) || '—'; }), function (d) { return d.pv.eurM2 == null ? null : Math.round(d.pv.eurM2 * 10) / 10; }, 'min') +
       row('Price check', cols(function (d) { return d.pi.pill; })) +
@@ -640,16 +789,16 @@
       row('Contract', cols(function (d) { return countsHtml(d.f); }), function (d) { return d.c.answered ? d.c.red : null; }, 'min') +
       row('Deposit', cols(function (d) { return euro(d.f.deposit); }), function (d) { return has(d.f.deposit) ? Number(d.f.deposit) : null; }, 'min') +
       row('Heating', cols(function (d) { return esc(d.f.heating) || '—'; })) +
-      row('Biggest red flag', cols(function (d) { var b = R.biggestRedFlag(d.f, worries);
+      row('Biggest red flag', cols(function (d) { var b = R.biggestRedFlag(d.f, w);
         if (!b) return '<span class="muted">None found</span>';
         // biggestRedFlag can return an "unclear" item, so show its real level
-        var p = R.problems(d.f, worries).filter(function (x) { return x.title === b; })[0];
-        return (p && p.level === 'yellow' ? '🟡 ' : '🔴 ') + esc(b); }));
+        var p = R.problems(d.f, w).filter(function (x) { return x.title === b; })[0];
+        return (p && p.level === 'yellow' ? '🟡 Unclear: ' : '🔴 Red flag: ') + esc(b); }));
 
-    app.innerHTML = head + '<section class="section"><div class="cmp-wrap" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">' +
+    app.innerHTML = head + '<section class="band band-paper"><div class="wrap"><div class="cmp-wrap reveal" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">' +
       '<table class="cmp-table"><caption class="sr-only">Comparison of ' + flats.length + ' flats</caption><tbody>' + rows + '</tbody></table></div>' +
-      '<p class="small muted" style="margin-top:10px">The Contract row only compares flats whose contract was checked (fewest red wins).</p>' +
-      '<div style="margin-top:16px"><a class="btn btn-ghost btn-block" href="#home">Back to my flats</a></div></section>';
+      '<p class="small muted" style="margin-top:12px">The Contract row only compares flats whose contract was checked (fewest red wins).</p>' +
+      '<div style="margin-top:20px"><a class="btn btn-outline btn-block" href="#home">Back to my flats <span class="arr" aria-hidden="true">→</span></a></div></div></section>';
   }
 
   /* ---------- events (delegated) ---------- */
@@ -664,10 +813,27 @@
     if (t.dataset.open) { go('#flat/' + encodeURIComponent(t.dataset.open)); return; }
     if (t.dataset.rmPhoto != null) { addPhotos.splice(Number(t.dataset.rmPhoto), 1); renderPhotoPicker(); return; }
     if (t.dataset.tab && flat) { selectTab(flat, t.dataset.tab); return; }
-    if (t.dataset.gotoTab && flat) { selectTab(flat, t.dataset.gotoTab, true); window.scrollTo(0, document.getElementById('panel').offsetTop - 70); return; }
+    if (t.dataset.gotoTab && flat) {
+      selectTab(flat, t.dataset.gotoTab, true);
+      window.scrollTo(0, document.getElementById('tabsBar').getBoundingClientRect().top + window.pageYOffset - 16);
+      return;
+    }
     if (t.dataset.answer && flat) { answer(flat, t.dataset.answer, t.dataset.val); return; }
+    if (t.dataset.askToggle) {
+      var box = document.getElementById(t.dataset.askToggle);
+      var open = t.getAttribute('aria-expanded') !== 'true';
+      t.setAttribute('aria-expanded', String(open));
+      box.hidden = !open;
+      return;
+    }
+    if (t.dataset.copyOne != null && flat) {
+      var p = R.problems(flat, worries())[Number(t.dataset.copyOne)];
+      if (p) copyWithFeedback(p.ask, 'ask-' + t.dataset.copyOne + '-msg');
+      return;
+    }
 
     switch (t.dataset.action) {
+      case 'theme': applyTheme(isDark() ? 'light' : 'dark', true); break;
       case 'example': addExample(); break;
       case 'compare':
         if (compareSel.length >= 2) go('#compare?ids=' + compareSel.map(encodeURIComponent).join(','));
@@ -676,7 +842,7 @@
       case 'share': if (flat) copyWithFeedback(R.summaryText(flat, state.prefs), 'shareMsg'); break;
       case 'copyAsk':
         if (flat) {
-          var asks = R.askList(flat, state.prefs ? state.prefs.worries : []);
+          var asks = R.askList(flat, worries());
           copyWithFeedback(asks.map(function (a, i) { return (i + 1) + '. ' + a; }).join('\n'), 'askMsg');
         }
         break;
@@ -726,6 +892,7 @@
     document.getElementById('qProg').innerHTML = progressHtml(flat);
   }
 
+  applyTheme(isDark() ? 'dark' : 'light', false);
   window.addEventListener('hashchange', route);
   route();
 })();
