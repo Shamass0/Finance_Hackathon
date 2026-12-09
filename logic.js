@@ -93,7 +93,8 @@
       m2Min: num(p.m2Min),
       m2Max: num(p.m2Max),
       rooms: num(p.rooms),
-      type: oneOf(p.type, TYPES.concat('any'), 'any')
+      type: oneOf(p.type, TYPES.concat('any'), 'any'),
+      income: nonNeg(num(p.income))
     };
   }
 
@@ -327,6 +328,18 @@
       yearly: (price + util) * 12,
       utilitiesMissing: utilitiesMissing
     };
+  }
+
+  // ---------- rent vs income ----------
+  // Share of monthly take-home income spent on rent + bills. Eurostat: over 40% = overburden.
+  function incomeShare(flat, prefs) {
+    var inc = prefs && prefs.income > 0 ? prefs.income : null;
+    if (!inc || !flat || !(flat.price > 0)) return null;
+    var hasUtil = flat.utilitiesEst !== null && flat.utilitiesEst !== undefined && flat.utilitiesEst >= 0;
+    var pct = Math.round((flat.price + (hasUtil ? flat.utilitiesEst : 0)) / inc * 100);
+    var level = pct <= 30 ? 'green' : pct <= 40 ? 'yellow' : 'red';
+    var label = { green: 'Comfortable', yellow: 'Tight', red: 'Above the 40% danger line' }[level];
+    return { pct: pct, level: level, label: label, rentOnly: !hasUtil };
   }
 
   // ---------- match ----------
@@ -820,6 +833,7 @@
     biggestRedFlag: biggestRedFlag,
     priceVerdict: priceVerdict,
     money: money,
+    incomeShare: incomeShare,
     match: match,
     summaryText: summaryText,
     parseListing: parseListing

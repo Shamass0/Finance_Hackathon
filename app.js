@@ -231,7 +231,7 @@
   }
 
   function renderPrefs() {
-    var p = state.prefs || { city: null, worries: [], districts: [], maxRent: '', m2Min: '', m2Max: '', rooms: 1, type: 'any' };
+    var p = state.prefs || { city: null, worries: [], districts: [], maxRent: '', m2Min: '', m2Max: '', rooms: 1, type: 'any', income: '' };
     var first = !state.prefs;
     var worryHtml = D.worries.map(function (w) {
       return '<label class="check-tile"><input type="checkbox" name="worries" value="' + esc(w.id) + '"' +
@@ -258,6 +258,7 @@
       '<div class="card"><fieldset><legend>What worries you most?</legend><p class="legend-sub">Pick any. We will point these out first.</p>' +
       '<div class="worry-grid">' + worryHtml + '</div></fieldset></div>' +
       '<div class="card">' +
+      '<label class="field"><span class="label">Monthly income after tax (€)</span><input type="number" inputmode="numeric" min="0" name="income" value="' + esc(p.income) + '" placeholder="Optional, e.g. 1200"></label>' +
       '<label class="field"><span class="label">Max rent, € per month</span><input type="number" inputmode="numeric" min="0" name="maxRent" value="' + esc(p.maxRent) + '" placeholder="e.g. 500"></label>' +
       '<div class="row2"><label class="field"><span class="label">Size from, m²</span><input type="number" inputmode="numeric" min="0" name="m2Min" value="' + esc(p.m2Min) + '" placeholder="e.g. 25"></label>' +
       '<label class="field"><span class="label">Size up to, m²</span><input type="number" inputmode="numeric" min="0" name="m2Max" value="' + esc(p.m2Max) + '" placeholder="e.g. 60"></label></div>' +
@@ -291,6 +292,7 @@
         worries: checkedValues(f, 'worries'),
         districts: checkedValues(f, 'districts'),
         maxRent: num('maxRent'), m2Min: num('m2Min'), m2Max: num('m2Max'),
+        income: num('income') != null && num('income') >= 0 ? num('income') : null,
         rooms: Number(f.rooms.value),
         type: (f.querySelector('input[name="type"]:checked') || { value: 'any' }).value
       };
@@ -312,6 +314,7 @@
         worries: checkedValues(f, 'worries'),
         districts: f.city.value ? checkedValues(f, 'districts') : [],
         maxRent: num('maxRent'), m2Min: num('m2Min'), m2Max: num('m2Max'),
+        income: num('income') != null && num('income') >= 0 ? num('income') : null,
         rooms: Number(f.rooms.value) || 1,
         type: (f.querySelector('input[name="type"]:checked') || { value: 'any' }).value
       };
@@ -800,8 +803,26 @@
       '<div class="money-row"><p class="label">Money at risk</p>' + risk + '</div>' +
       '<div class="money-row"><p class="label">Real yearly cost</p>' +
       '<p class="money-num">' + euro(m.yearly) + '</p><p class="small muted">Rent + utilities × 12</p></div>' +
+      incomeHtml(flat) +
       '<p class="small muted money-note">All amounts are estimates.' +
       (m.utilitiesMissing ? ' Utilities not entered, so these are lower than real.' : '') + '</p>';
+  }
+
+  function incomeHtml(flat) {
+    var s = R.incomeShare(flat, state.prefs);
+    var body;
+    if (!s) {
+      body = state.prefs && state.prefs.income > 0
+        ? '<p class="small muted">Add the rent price to see this.</p>'
+        : '<p><a href="#prefs">Add your income in Preferences</a></p>';
+    } else {
+      var em = { green: '🟢', yellow: '🟡', red: '🔴' }[s.level];
+      body = '<p class="income-line">Rent + bills = <b>' + s.pct + '%</b> of your income' +
+        (s.rentOnly ? ' <span class="small muted">(rent only, bills not entered)</span>' : '') + '</p>' +
+        '<p class="income-lvl ' + s.level + '"><span aria-hidden="true">' + em + '</span>&nbsp;' + esc(s.label) + '</p>';
+    }
+    return '<div class="money-row"><p class="label">Rent vs income</p>' + body +
+      '<p class="small muted">Eurostat counts over 40% of income on housing as overburden.</p></div>';
   }
 
   function selectTab(flat, tab, focusTab) {
