@@ -101,7 +101,11 @@
       agreed: cleanAgreed(f.agreed),
       viewing: cleanViewing(f.viewing)
     };
-    if (f.isExample) flat.isExample = true;
+    if (f.isExample) {
+      flat.isExample = true;
+      // older saves had one example flat and no key: that one is ex1
+      flat.exampleKey = /^ex\d+$/.test(str(f.exampleKey)) ? f.exampleKey : 'ex1';
+    }
     return flat;
   }
 

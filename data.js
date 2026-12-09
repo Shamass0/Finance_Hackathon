@@ -219,10 +219,12 @@ window.RRF_DATA = {
     { id: 'house', label: 'House' },
     { id: 'coliving', label: 'Co-living / room' }
   ],
-  exampleFlat: {
+  // Fake example flats. exampleKey stops the same example being added twice.
+  exampleFlats: [{
     id: 'example',
     createdAt: '2026-12-09T08:00:00.000Z',
     isExample: true,
+    exampleKey: 'ex1',
     photos: [],
     city: 'vilnius',
     district: 'jeruzale',
@@ -253,5 +255,40 @@ window.RRF_DATA = {
       q7: 'yes',
       q8: 'yes'
     }
-  }
+  }, {
+    id: 'example2',
+    createdAt: '2026-12-09T08:00:00.000Z',
+    isExample: true,
+    exampleKey: 'ex2',
+    photos: [],
+    city: 'vilnius',
+    district: 'naujamiestis',
+    street: 'Bandomoji g. 7',
+    price: 600,
+    deposit: 600,
+    m2: 45,
+    rooms: 2,
+    floor: 3,
+    floorsTotal: 5,
+    availableFrom: '2027-02-01',
+    minLeaseMonths: 6,
+    maxPeople: 2,
+    pets: 'no',
+    declaration: 'yes',
+    buildYear: 1975,
+    buildingType: 'Block (blokinis)',
+    heating: 'Gas',
+    utilitiesEst: 90,
+    type: 'flat',
+    answers: {
+      q1: 'yes',
+      q2: 'yes',
+      q3: 'yes',
+      q4: 'no',
+      q5: 'unsure',
+      q6: 'yes',
+      q7: 'yes',
+      q8: 'yes'
+    }
+  }]
 };

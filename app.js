@@ -512,17 +512,28 @@
       : '';
   }
 
+  // Adds the example flats that are not saved yet, then compares them side by side.
   function addExample() {
-    // open the existing example instead of adding identical copies
-    var existing = state.flats.filter(function (f) { return f.isExample; })[0];
-    if (existing) { go('#flat/' + encodeURIComponent(existing.id) + '?tab=result'); return; }
-    var copy = JSON.parse(JSON.stringify(D.exampleFlat));
-    copy.id = R.newId();
-    copy.createdAt = new Date().toISOString();
-    copy.isExample = true;
-    state.flats.push(copy);
-    if (!save()) { state.flats.pop(); return; }
-    go('#flat/' + encodeURIComponent(copy.id) + '?tab=result');
+    function saved(key) { return state.flats.filter(function (f) { return f.isExample && f.exampleKey === key; })[0]; }
+    var added = 0;
+    D.exampleFlats.forEach(function (ex) {
+      if (saved(ex.exampleKey)) return;
+      var copy = JSON.parse(JSON.stringify(ex));
+      copy.id = R.newId() + added;
+      copy.createdAt = new Date().toISOString();
+      copy.isExample = true;
+      state.flats.push(copy);
+      added++;
+    });
+    if (added && !save()) { state.flats.splice(state.flats.length - added, added); return; }
+    var ids = D.exampleFlats.map(function (ex) { var f = saved(ex.exampleKey); return f && f.id; }).filter(Boolean);
+    if (added) toast(added === 1 ? 'Added 1 example flat.' : 'Added ' + added + ' example flats.');
+    if (ids.length >= 2) {
+      compareSel = ids.slice(0, 3);
+      go('#compare?ids=' + compareSel.map(encodeURIComponent).join(','));
+    } else if (ids.length) {
+      go('#flat/' + encodeURIComponent(ids[0]) + '?tab=result');
+    }
   }
 
   /* ---------- [3] add a flat ---------- */
