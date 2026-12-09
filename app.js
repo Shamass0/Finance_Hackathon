@@ -799,7 +799,8 @@
   var TABS = [
     { id: 'check', label: 'Contract check' },
     { id: 'result', label: 'Result' },
-    { id: 'ask', label: 'Ask the landlord' }
+    { id: 'ask', label: 'Ask the landlord' },
+    { id: 'viewing', label: 'At the viewing' }
   ];
 
   function renderFlat(flat, tab) {
@@ -929,6 +930,7 @@
     closeGloss(false);
     if (tab === 'check') panel.innerHTML = checkPanel(flat);
     else if (tab === 'result') panel.innerHTML = resultPanel(flat);
+    else if (tab === 'viewing') panel.innerHTML = viewingPanel(flat);
     else panel.innerHTML = askPanel(flat);
   }
 
@@ -1017,6 +1019,24 @@
       '<ol class="ask-list">' + asks.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ol>' +
       '<div class="copy-row"><button type="button" class="btn-solid" data-action="copyAsk">Copy all</button>' +
       '<span class="copy-msg" id="askMsg" aria-live="polite"></span></div></div>';
+  }
+
+  function viewingCount(flat) {
+    var v = flat.viewing || {};
+    var n = D.viewing.filter(function (it) { return v[it.id] === true; }).length;
+    return n + ' of ' + D.viewing.length + ' checked';
+  }
+
+  function viewingPanel(flat) {
+    var v = flat.viewing || {};
+    var items = D.viewing.map(function (it) {
+      return '<li><label class="check-tile view-item"><input type="checkbox" data-view="' + esc(it.id) + '"' +
+        (v[it.id] === true ? ' checked' : '') + '><span class="view-box" aria-hidden="true"></span><span>' + esc(it.label) + '</span></label></li>';
+    }).join('');
+    return '<div class="card"><h2 class="h3">At the viewing</h2>' +
+      '<p class="small muted" style="margin-top:6px">Tick each thing once you have checked it in the flat. Ticks save automatically.</p>' +
+      '<p class="view-count" id="viewCount" aria-live="polite">' + viewingCount(flat) + '</p>' +
+      '<ul class="view-list">' + items + '</ul></div>';
   }
 
   /* ---------- clipboard ---------- */
@@ -1163,6 +1183,19 @@
 
   app.addEventListener('change', function (e) {
     var cb = e.target;
+    if (cb.dataset && cb.dataset.view) {
+      var vf = app.dataset.flat ? findFlat(app.dataset.flat) : null;
+      if (!vf) return;
+      vf.viewing = vf.viewing || {};
+      if (cb.checked) vf.viewing[cb.dataset.view] = true; else delete vf.viewing[cb.dataset.view];
+      if (!save()) {
+        if (cb.checked) delete vf.viewing[cb.dataset.view]; else vf.viewing[cb.dataset.view] = true;
+        cb.checked = !cb.checked;
+      }
+      var vc = document.getElementById('viewCount');
+      if (vc) vc.textContent = viewingCount(vf);
+      return;
+    }
     if (!cb.dataset || !cb.dataset.cmp) return;
     var id = cb.dataset.cmp;
     if (cb.checked) {

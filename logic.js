@@ -61,6 +61,14 @@
     });
     return out;
   }
+  // Viewing checklist ticks: { itemId: true }, only known items.
+  function cleanViewing(v) {
+    var out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+    (DATA.viewing || []).forEach(function (it) { if (v[it.id] === true) out[it.id] = true; });
+    return out;
+  }
+
   function isAgreed(flat, id) { return !!(flat && flat.agreed && flat.agreed[id] === true); }
 
   function cleanFlat(f) {
@@ -90,7 +98,8 @@
       agencyFee: nonNeg(num(f.agencyFee)),
       type: oneOf(f.type, TYPES, 'flat'),
       answers: cleanAnswers(f.answers),
-      agreed: cleanAgreed(f.agreed)
+      agreed: cleanAgreed(f.agreed),
+      viewing: cleanViewing(f.viewing)
     };
     if (f.isExample) flat.isExample = true;
     return flat;

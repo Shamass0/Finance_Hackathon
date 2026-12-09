@@ -120,6 +120,19 @@ window.RRF_DATA = {
     { id: 'utilities', term: 'Utilities', match: /\butilit(?:y|ies)(?:\s+bills?)?\b|\bbills?\b/i,
       text: 'Bills for heating, water, electricity, gas and building upkeep.' }
   ],
+  // Things to check in person at the viewing. Ticks are saved per flat (flat.viewing).
+  viewing: [
+    { id: 'mould', label: 'Mould or damp smell' },
+    { id: 'windows', label: 'Windows close and seal' },
+    { id: 'water', label: 'Water pressure and hot water' },
+    { id: 'meters', label: 'Photo of all meters (water, power, gas)' },
+    { id: 'noise', label: 'Noise from street/neighbours' },
+    { id: 'internet', label: 'Internet available' },
+    { id: 'heating', label: 'Heating works' },
+    { id: 'appliances', label: 'Fridge, stove, washer work' },
+    { id: 'lock', label: 'Lock and door safe' },
+    { id: 'bills', label: 'Ask to see last winter\'s bills' }
+  ],
   cities: [
     { id: 'vilnius', name: 'Vilnius' },
     { id: 'kaunas', name: 'Kaunas' },
