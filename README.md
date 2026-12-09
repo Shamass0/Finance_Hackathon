@@ -16,7 +16,11 @@ Students sign their first rental contract without knowing what to check. Then th
    - **Contract check:** 8 plain-language Yes / No / Not sure questions.
    - **Result:** a big traffic light. The things you worry about come first, and each red or yellow item has a "What to ask" button.
    - **Ask the landlord:** all questions in one list, with a Copy button.
+   - **Money card:** the cash you need to move in, the money at risk from red flags (shown in red) and the real yearly cost. All three are estimates.
+   - **District safety:** a link to the official police crime map (maps.ird.lt). The app gives no ratings of its own.
 5. **Compare:** 2-3 flats side by side, with the best value in each row highlighted.
+
+**Why it matters:** only 18% of EU citizens have high financial literacy ([Flash Eurobarometer 525, 2023](https://europa.eu/eurobarometer/surveys/detail/2953)).
 
 **Quick demo:** open the link, save any preferences, then press **"Try the example flat"**.
 
@@ -57,6 +61,8 @@ Plain HTML, CSS and JavaScript, with no framework, backend or build step. It is 
 | 09:45 | v2 review fixes (early red light, compare highlights, form checks) |
 | 10:01-10:10 | **v3:** plain-language questions, "What to ask" button, 7 cities with districts, cinematic theme, light / dark mode |
 | 10:15 | v3 review fixes (hidden sections on fast scroll, old data migration, short red-flag titles) |
-| Final | README and "Final version" |
+| 10:20 | README; Safari cache fix (versioned file links) |
+| Late morning | Criteria audit; Money card (move-in cash, money at risk, yearly cost); IRD district safety link; worries-first note, Eurobarometer fact, example flat always reachable, fake example address |
+| Final | Final review against all criteria, then "Final version" |
 
 Built with Claude Code using parallel agents: content and logic, screens and theme, and a separate review agent that tested each version on a phone-sized screen.
