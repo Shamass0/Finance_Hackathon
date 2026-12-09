@@ -722,7 +722,7 @@
     }).join('');
     var add = addPhotos.length < 3
       ? '<label class="photo-add"><span class="plus" aria-hidden="true">+</span>Add photo' +
-        '<input type="file" id="photoInput" accept="image/*" multiple capture="environment" aria-labelledby="photosLbl"></label>'
+        '<input type="file" id="photoInput" accept="image/*" multiple aria-labelledby="photosLbl"></label>'
       : '';
     box.innerHTML = thumbs + add;
     var input = document.getElementById('photoInput');
